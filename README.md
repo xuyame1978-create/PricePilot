@@ -2,6 +2,14 @@
 
 T032 新品定价工作台。输入产品名即可获得一个有公开报价依据的建议试卖价，再根据本店的实收、销量和成本复盘。
 
+## 安卓手机试用
+
+用安卓手机打开 [GitHub 发布页](https://github.com/xuyame1978-create/PricePilot/releases/latest)，下载文件名以 `-android.apk` 结尾的安装包，点开安装，然后从主屏幕或应用列表打开「价有据 PricePilot」。如系统询问安装来源，仅为此次使用的浏览器或文件管理器授权。支持 Android 9 及以上，系统 WebView 或 Chrome 需为 97 或更高版本。
+
+输入产品名称和可选规格，点「推荐一个试卖价」。联网可查公开报价、查看出处和使用已配置的模型。也可粘贴自己的报价原文，通过手机规则离线计算。底部「商品」「试卖记录」可查看已采用的价格、记录实际成交、从系统文件选择器导入收银 CSV。账本保存在应用私有目录，覆盖安装同签名新版即可继续。手机和电脑各自保存数据，卸载会清除手机账本。
+
+安卓端可在「模型接入」配置自己的 OpenAI API Key。勾选记住密钥后使用 Android Keystore 加密保存。Ollama 选项连接手机自身的 127.0.0.1:11434，需要手机上已有可用的 Ollama 服务。自动查价可以独立使用。
+
 ## Windows 本机试用
 
 ### 桌面应用
@@ -61,6 +69,16 @@ OpenAI 密钥默认仅在服务内存中使用，也可设置环境变量 `OPENA
 ```
 
 可用 `-MakeNsis` 指定 `makensis.exe` 的路径。发布脚本核对远程提交和安装包摘要，上传草稿附件并下载回验，再公开该版本和标签。依赖或网络失败时，先核对草稿状态，保留相同提交与已验收的安装包后继续。
+
+安卓与 Windows 联合发版时，在 Windows 配置 JDK 17（`JAVA_HOME`）和 Android SDK（`ANDROID_HOME`），安装 `platforms;android-35` 与 `build-tools;35.0.0`。运行下列命令，将两个安装包和校验文件发布到同一版本。
+
+```powershell
+.\android\package.ps1 -Version 0.6.0
+.\desktop\package.ps1 -Version 0.6.0
+.\desktop\publish.ps1 -Version 0.6.0 -IncludeAndroid -NotesFile C:\Temp\PricePilot-release-notes.md
+```
+
+签名文件存于发布机器的 `%LOCALAPPDATA%\PricePilot-Signing`，由当前 Windows 用户保护密码。仅创建项目首个签名身份时使用 `-InitializeSigningKey`。后续更新复用原证书。发布团队应在安全位置备份 PKCS12 和可恢复的密码，DPAPI 文件绑定原 Windows 用户环境。签名材料不随源码和安装包分发。
 
 真实订单、收银明细、采购表和授权文件存入本地 `private/`。开发密钥通过本地环境配置。Git 忽略规则已覆盖这些约定位置。
 

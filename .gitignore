@@ -8,6 +8,8 @@
 *.key
 *.p12
 *.pfx
+*.jks
+*.keystore
 *.sqlite*
 *.db
 *.db-*

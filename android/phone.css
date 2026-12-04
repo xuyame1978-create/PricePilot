@@ -1,0 +1,27 @@
+:root { font-family: Roboto, "Noto Sans CJK SC", sans-serif; }
+.top { padding: 8px 16px; gap: 8px; min-height: 58px; flex-wrap: wrap; }
+.brand { font-size: 19px; }
+.service-buttons { margin-left: auto; gap: 8px; display: flex; align-items: center; }
+.service-buttons button { min-height: 44px; padding: 4px; font-size: 14px; }
+.settings::before { content: none; }
+.top nav {
+  position: fixed; z-index: 3; bottom: 0; left: 0; right: 0; width: 100%;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 0;
+  border-top: 1px solid var(--line); padding: 5px 8px; background: var(--paper);
+}
+.top nav a { min-height: 44px; padding: 6px; border-radius: 8px; }
+.top nav a[aria-current] { background: var(--sage); }
+.top nav a[aria-current]::after { content: none; }
+main { padding: 20px 16px 88px; }
+.intake { margin: 0 auto; }
+.article-sheet { overflow-wrap: anywhere; }
+.article-sheet h1 { font-size: clamp(24px, 7vw, 38px); }
+.intake form > .primary { width: 100%; }
+.field input, .field select { min-height: 46px; }
+dialog { width: min(94vw, 560px); max-height: 84vh; }
+#toast { bottom: 68px; }
+@media (max-width: 380px) {
+  .top { padding: 6px 10px; }
+  .brand { font-size: 17px; }
+  .service-buttons { gap: 1px; }
+}

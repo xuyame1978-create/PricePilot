@@ -40,7 +40,7 @@ function persist() {
   const data = JSON.stringify(db);
   const task = writeQueue.then(async () => {
     if (writeError) throw Error('保存已暂停。请刷新以读取磁盘上的版本。');
-    const res = await fetch('/api/workspace', {
+    const res = await workbenchFetch('/api/workspace', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: `{"rev":${revision},"data":${data}}`,
@@ -54,7 +54,7 @@ function persist() {
     if (!$('#save-error'))
       document.body.insertAdjacentHTML(
         'afterbegin',
-        `<div id="save-error" role="alert">更改未保存。${esc(e.message)} <button onclick="location.reload()">重新载入</button></div>`,
+        `<div id="save-error" role="alert">更改未保存。${esc(e.message)} <button data-act="reload">重新载入</button></div>`,
       );
   });
   return task;
@@ -269,6 +269,9 @@ async function act(action, el) {
   const p = current();
   if (action === 'evidence') PP.quantity($('#qty').value);
   switch (action) {
+    case 'reload':
+      location.reload();
+      break;
     case 'local-pricing':
       sessionStorage.setItem('local-pricing', '1');
       modal.close();
@@ -538,7 +541,7 @@ window.addEventListener('hashchange', () => {
 });
 (async () => {
   try {
-    const res = await fetch('/api/workspace');
+    const res = await workbenchFetch('/api/workspace');
     const data = await res.json();
     if (!res.ok) throw Error(data.error);
     revision = data.rev;

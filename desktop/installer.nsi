@@ -37,6 +37,9 @@ FunctionEnd
 !macro PayloadFiles action
   !insertmacro ${action} "" "${ROOT}" "server.js"
   !insertmacro ${action} "" "${ROOT}" "ai.js"
+  !insertmacro ${action} "" "${ROOT}" "pricing-service.js"
+  !insertmacro ${action} "" "${ROOT}" "market-transport.js"
+  !insertmacro ${action} "" "${ROOT}" "openai-errors.js"
   !insertmacro ${action} "" "${ROOT}" "openai.js"
   !insertmacro ${action} "desktop" "${ROOT}\desktop" "openai.ps1"
   !insertmacro ${action} "" "${ROOT}" "report.js"

@@ -1,0 +1,33 @@
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const dest = process.argv[2];
+const root = path.dirname(__dirname);
+fs.mkdirSync(dest, { recursive: true });
+for (const file of ['model.js', 'ai-ui.js', 'report-ui.js', 'app.js', 'style.css'])
+  fs.copyFileSync(path.join(root, 'web', file), path.join(dest, file));
+const html = fs.readFileSync(path.join(root, 'web/index.html'), 'utf8')
+  .replace('<script src="/ai-ui.js"', '<link rel="stylesheet" href="/phone.css" />\n    <script src="/phone.js" defer></script>\n    <script src="/ai-ui.js"');
+fs.writeFileSync(path.join(dest, 'index.html'), html);
+fs.copyFileSync(path.join(__dirname, 'phone.css'), path.join(dest, 'phone.css'));
+
+// Only the platform adapters differ. Both apps execute the same pricing modules.
+const modules = ['report', 'package-quotes', 'market', 'openai-errors', 'pricing-service'];
+const bundle = [...modules.map(name => [name, path.join(root, name + '.js')]),
+  ['native', path.join(__dirname, 'native.js')], ['phone', path.join(__dirname, 'phone.js')]]
+  .map(([name, file]) => JSON.stringify('./' + name) + ': function(module, require) {\n' +
+    fs.readFileSync(file, 'utf8') + '\n}').join(',\n');
+fs.writeFileSync(path.join(dest, 'phone.js'), `(() => {
+  const modules = {${bundle}};
+  const loaded = { './web/model': PP };
+  function require(name) {
+    if (name === './market-transport') return require('./native').exchange;
+    if (!(name in loaded)) {
+      const module = { exports: {} };
+      modules[name](module, require);
+      loaded[name] = module.exports;
+    }
+    return loaded[name];
+  }
+  require('./phone');
+})();\n`);

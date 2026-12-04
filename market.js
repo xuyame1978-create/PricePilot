@@ -1,66 +1,25 @@
 'use strict';
-const https = require('https');
+const exchange = require('./market-transport');
 const { readReport } = require('./report');
 const { productSpec } = require('./web/model');
 const { packageQuotes } = require('./package-quotes');
 
-const endpoint = 'https://mcp.exa.ai/mcp';
 const method = '公开网页检索 · Exa';
 const unavailable = '暂时无法连接报价搜索服务，请稍后重试，也可以使用自己的报价资料。';
 const limited = '报价搜索服务当前已限流，请稍后再试。';
-function rpc(body, session = '', version = '') {
-  const bytes = body ? Buffer.from(JSON.stringify(body)) : Buffer.alloc(0);
-  return new Promise((resolve, reject) => {
-    const req = https.request(
-      endpoint,
-      {
-        method: body ? 'POST' : 'DELETE',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json, text/event-stream',
-          'Content-Length': bytes.length,
-          ...(session && { 'Mcp-Session-Id': session }),
-          ...(version && { 'MCP-Protocol-Version': version }),
-        },
-      },
-      (res) => {
-        const chunks = [];
-        let length = 0;
-        res.on('error', reject);
-        res.on('data', (b) => {
-          length += b.length;
-          if (length > 2 * 1024 * 1024) req.destroy(Error(unavailable));
-          else chunks.push(b);
-        });
-        res.on('end', () => {
-          try {
-            if (res.statusCode === 429) throw Error(limited);
-            if (res.statusCode < 200 || res.statusCode >= 300) throw Error(unavailable);
-            if (!body?.id) return resolve({});
-            const raw = Buffer.concat(chunks).toString('utf8');
-            const lines = (res.headers['content-type'] || '').includes('text/event-stream')
-              ? raw
-                  .split(/\r?\n/)
-                  .filter((l) => l.startsWith('data:'))
-                  .map((l) => l.slice(5).trim())
-              : [raw];
-            const msg = lines.map((l) => JSON.parse(l)).find((m) => m.id === body.id);
-            if (!msg || msg.error || msg.result?.isError) {
-              if (/429|rate.limit|quota/i.test(JSON.stringify(msg || ''))) throw Error(limited);
-              throw Error(unavailable);
-            }
-            resolve({ result: msg.result, session: res.headers['mcp-session-id'] || '' });
-          } catch (err) {
-            reject(err);
-          }
-        });
-      },
-    );
-    const deadline = setTimeout(() => req.destroy(Error(unavailable)), 16000);
-    req.on('close', () => clearTimeout(deadline));
-    req.on('error', reject);
-    req.end(bytes);
-  });
+async function rpc(body, session = '', version = '') {
+  const response = await exchange(body, session, version);
+  if (response.status === 429) throw Error(limited);
+  if (response.status < 200 || response.status >= 300) throw Error(unavailable);
+  if (!body?.id) return {};
+  const lines = response.type.includes('text/event-stream') ? response.raw.split(/\r?\n/)
+    .filter(line => line.startsWith('data:')).map(line => line.slice(5).trim()) : [response.raw];
+  const msg = lines.map(line => JSON.parse(line)).find(item => item.id === body.id);
+  if (!msg || msg.error || msg.result?.isError) {
+    if (/429|rate.limit|quota/i.test(JSON.stringify(msg || ''))) throw Error(limited);
+    throw Error(unavailable);
+  }
+  return { result: msg.result, session: response.session };
 }
 async function retrieve(product, focus) {
   const spec = productSpec(product);
@@ -71,7 +30,7 @@ async function retrieve(product, focus) {
     params: {
       protocolVersion: '2025-03-26',
       capabilities: {},
-      clientInfo: { name: 'PricePilot', version: '0.5.2' },
+      clientInfo: { name: 'PricePilot', version: '0.6.0' },
     },
   });
   const session = handshake.session,

@@ -1,6 +1,7 @@
 'use strict';
+const workbenchFetch = window.pricePilotRequest || window.fetch.bind(window);
 async function aiCall(action, input = {}) {
-  const response = await fetch('/api/ai/' + action, {
+  const response = await workbenchFetch('/api/ai/' + action, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -22,9 +23,9 @@ async function modelSettings() {
   dialog('模型接入', `<p id="active-model" class="muted">${esc(active())}</p>
     <form id="model-form"><label class="field"><span>模型服务</span><select name="provider"><option value="openai">OpenAI · GPT（官方 API）</option><option value="ollama">Ollama · 本机模型</option></select></label>
     <div id="cloud-options"><label class="field"><span>OpenAI API 密钥</span><input type="password" name="key" autocomplete="off" spellcheck="false" placeholder="${state.hasKey ? '已有密钥，可留空' : '粘贴 OpenAI 项目的 API Key'}"></label>
-    ${state.canRemember ? `<label><input type="checkbox" name="remember" ${state.remembered ? 'checked' : ''}> 在这台电脑记住密钥（Windows 当前用户加密）</label>` : ''}
+    ${state.canRemember ? `<label><input type="checkbox" name="remember" ${state.remembered ? 'checked' : ''}> ${window.pricePilotRequest ? '在这台手机记住密钥（Android 密钥库加密）' : '在这台电脑记住密钥（Windows 当前用户加密）'}</label>` : ''}
     <p class="footnote">粘贴后会向 api.openai.com 获取账号可见的文本模型。启用后，产品名和待分析的报价资料会发给所选模型。</p></div>
-    <p id="local-address" class="footnote">连接本机 Ollama · 127.0.0.1:11434</p>
+    <p id="local-address" class="footnote">${window.pricePilotRequest ? '此选项连接运行在这台手机上的 Ollama' : '连接本机 Ollama'} · 127.0.0.1:11434</p>
     <label class="field"><span>可用模型</span><select name="model"></select></label>${button('list-models', '刷新可用模型', 'secondary')}
     <details id="manual-model"><summary>手动填写模型 ID</summary><label class="field"><span>OpenAI 模型 ID</span><input name="modelId" maxlength="160" placeholder="可在没有列举模型权限时直接测试"></label></details>
     <p id="model-progress" role="status"></p>${errLine}<button type="submit" class="primary wide">测试并启用</button></form>`);
