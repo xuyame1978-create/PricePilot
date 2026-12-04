@@ -243,6 +243,7 @@ function details(p, recordId) {
   );
 }
 function render(dest) {
+  if (typeof stopPhotoCamera === 'function') stopPhotoCamera();
   const p = current();
   page = dest || location.hash.slice(1) || 'home';
   const pages = [...garmentPages, 'home', 'products', 'compare', 'review', 'report'];
@@ -274,6 +275,7 @@ function refreshResult(p) {
 }
 async function act(action, el) {
   const p = current();
+  if (action.startsWith('photo-')) return photoAction(action,el);
   if (action.startsWith('garment-')) return garmentAction(action,p,el);
   if (action === 'evidence') PP.quantity($('#qty').value);
   switch (action) {

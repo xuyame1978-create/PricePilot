@@ -5,7 +5,7 @@ let pendingGarmentSearch = null;
 let garmentSearchVersion = 0;
 const matchNames = { exact:'同款', similar:'相似款', unknown:'待核实', incomparable:'不可比较' };
 const offerNames = { public:'普通顾客单买一件', conditional:'会员或附条件', unknown:'价格条件待核对' };
-const garmentPages = ['intake','garment-profile','garment-quotes','garment-prices'];
+const garmentPages = ['photo-intake','intake','garment-profile','garment-quotes','garment-prices'];
 const steps = ['描述进货','补商品档案','核对同行报价','比较试卖方案'];
 const garmentMoney = n => n == null ? '待补' : compact(n) + ' 元';
 const inputMoney = n => n == null ? '' : cash(n);
@@ -20,7 +20,7 @@ function garmentHeader(index,p) {
     <div class="garment-steps">${steps.map((label,i)=>i===index?`<strong aria-current="step">${i+1} ${label}</strong>`:`<span>${i+1} ${label}</span>`).join('')}</div>`;
 }
 function garmentIntakePage() {
-  return `<section class="garment-sheet">${garmentHeader(0)}<form class="panel" id="garment-intake">
+  return `<section class="garment-sheet">${garmentHeader(0)}<button class="secondary photo-entry" type="button" data-act="photo-new">拍照 / 上传服装资料</button><form class="panel" id="garment-intake">
     ${longField('这批衣服怎么进的？','description',garmentDraft?.description || '', '说出品名、进货件数和单件拿货价',true)}
     ${errLine}<button class="primary">识别并填写商品档案</button></form></section>`;
 }
@@ -37,8 +37,9 @@ function profilePage(p) {
     g.extra == null ? '除拿货价外，每件还有多少变动成本？' : g.feeBps == null ? '成交时按实收金额收取多少手续费？' :
     !g.style ? '吊牌上有没有厂家款号可以核对同款？' : '';
   return `<section class="garment-sheet">${garmentHeader(1,g)}
+    ${g.id?photoArchive(p,true):'<button type="button" class="secondary photo-entry" data-act="photo-attach">保存档案并补拍资料</button>'}
     <form class="panel" id="garment-profile-form"><details><summary>查看进货原话</summary><blockquote>${esc(g.description)}</blockquote></details>
-    <h2>这批进货</h2>${missing?`<p class="conditions">${missing}</p>`:''}
+    <h2>这批进货</h2>${g.id?photoCostLink(p):''}${missing?`<p class="conditions">${missing}</p>`:''}
     <div class="garment-fields">${field('商品名称','name',g.name)}
     ${amountField('进货件数','quantity',g.quantity??'',{min:1,step:1,max:100000,optional:true})}
     ${amountField('单件进货价（元）','purchase',inputMoney(g.purchase),{optional:true})}
@@ -46,7 +47,7 @@ function profilePage(p) {
     ${amountField('成交手续费率（%）','fee',inputMoney(g.feeBps),{max:99.99,optional:true})}</div>
     <p class="footnote">费用未知可留空；确认没有时填 0。件数是本次进货数量，销量在试卖时另填。保本价按件计算，不含期间固定成本。</p>
     <h2>用来核对同款</h2><div class="garment-fields">${field('品牌','brand',g.brand,{optional:true})}${field('厂家款号','style',g.style,{optional:true})}
-    ${field('颜色、尺码或规格','spec',g.spec,{optional:true})}${field('面料、充绒量等关键属性','attributes',g.attributes,{optional:true})}</div>
+    ${field('颜色、尺码或规格','spec',g.spec,{optional:true})}${longField('面料、成分比例或充绒量','attributes',g.attributes)}</div>
     <details ${g.sku||g.supplier||g.proof?'open':''}><summary>款号来源、本店 SKU 与供应商（选填）</summary>
     ${field('资料来源或凭证','proof',g.proof,{optional:true,placeholder:'如吊牌、进货单或店主口述'})}
     ${field('本店 SKU','sku',g.sku,{optional:true})}${field('厂家或供应商','supplier',g.supplier,{optional:true})}</details>
@@ -54,7 +55,7 @@ function profilePage(p) {
     ${errLine}<button class="primary">保存档案，核对同行报价</button></form></section>`;
 }
 const optionalMoney = value => value == null || String(value).trim()==='' ? null : PP.money(value);
-async function saveGarmentProfile(v) {
+async function saveGarmentProfile(v, next='quotes') {
   const editing = garmentDraft ? garmentDraft.id : current()?.id;
   let p = db.products.find(row=>row.id===editing && row.garment);
   const priorIdentity=p ? Garment.identity(p) : null;
@@ -75,6 +76,7 @@ async function saveGarmentProfile(v) {
   db.current=p.id;
   await persist();
   garmentDraft=null;
+  if (next==='photo') { quoteLeads=[];startPhotos(p.id);return; }
   if (priorIdentity !== Garment.identity(p)) { quoteLeads=[];pendingGarmentSearch=p.id; }
   go('garment-quotes');
 }
@@ -170,6 +172,7 @@ function unitResult(g, price, units) {
 function garmentsPrices(p) {
   const g=p.garment,t=Garment.terms(g),ref=Garment.reference(p),trial=g.trial;
   return `<section class="garment-sheet">${garmentHeader(3,p)}
+    ${photoArchive(p)}${photoCostLink(p)}
     <div class="garment-toolbar"><a href="#garment-profile">修改商品档案</a><a href="#garment-quotes">核对同行报价（${g.quotes.length}）</a><a href="#review">试卖记录与收银导入</a></div>
     <div class="garment-floor"><div><span>单件保本价</span><h2>${t?garmentMoney(t.floor):'成本或费率待补'}</h2></div>
     <div><p>（进货价 + 其他单件变动成本）÷（1 − 手续费率），向上取整到分。</p><small>${t?`（${compact(g.purchase)} + ${compact(g.extra)}）÷（1 − ${compact(g.feeBps)}%）`:'回到档案补充未知项，零费用请填 0。'} · 固定成本另计</small></div></div>
@@ -229,6 +232,7 @@ async function submitTrial(p,v,intent) {
   render('garment-prices');notify(intent==='save'?'试算已保存':'试卖价已采用');
 }
 function garmentPage(page,p) {
+  if(page==='photo-intake')return photoPage();
   if(page==='intake')return garmentIntakePage();
   if(page==='garment-profile')return profilePage(p);
   if(!p?.garment)return garmentIntakePage();

@@ -100,7 +100,7 @@ const Garment = (() => {
       Product:{id:p.id, name:p.name, intake:g.description, purchase_quantity:g.quantity, brand:g.brand, style_code:g.style,
         store_sku:g.sku, supplier:g.supplier, specifications:g.spec, attributes:g.attributes, identity_source:g.proof,
         purchase_per_piece_yuan:yuan(g.purchase), other_variable_cost_per_piece_yuan:yuan(g.extra), fee_rate_pct:yuan(g.feeBps),
-        break_even_yuan:yuan(t?.floor), fixed_cost_included:false, updated_at:g.updatedAt},
+        photo_sources:g.photos || [], break_even_yuan:yuan(t?.floor), fixed_cost_included:false, updated_at:g.updatedAt},
       MarketQuote:g.quotes.map(q=>({id:q.id, product_id:p.id, source:q.source, url:q.url, excerpt:q.raw, observed_at:q.observedAt,
         match_type:q.match, differences_or_evidence:q.reason, price_type:q.offer, listing_price_yuan:yuan(q.price),
         member_price_yuan:yuan(q.member), shipping_yuan:yuan(q.shipping), conditions:q.conditions, reviewed_at:q.reviewedAt,

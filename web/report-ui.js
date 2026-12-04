@@ -6,7 +6,7 @@ let articleDraft = blankArticle(),
   articleAmount = '',
   articleCost = '';
 function articleInput() {
-  return `<section class="article-sheet intake"><h1>你卖的是什么产品？</h1>${window.pricePilotRequest ? '' : `<button class="garment-entry" type="button" data-act="garment-new"><strong>服装进货定价</strong><span>描述进货，核对同行价，比较试卖方案 →</span></button>`}<form id="article-form">
+  return `<section class="article-sheet intake"><h1>你卖的是什么产品？</h1>${window.pricePilotRequest ? '' : `<button class="garment-entry" type="button" data-act="garment-new"><strong>服装进货定价</strong><span>描述进货，核对同行价，比较试卖方案 →</span></button><button class="secondary photo-entry" type="button" data-act="photo-new">拍照 / 上传服装资料</button>`}<form id="article-form">
     ${field('产品名称', 'product', articleDraft.product, { placeholder: '填写本店产品名称' })}
     ${field('单份规格（容量或重量，选填）', 'serving', articleDraft.serving, { optional: true, placeholder: '例如 700毫升、0.7L 或 500克' })}
     <div id="size-unit" ${bareSize(articleDraft.serving) ? '' : 'hidden'}><label class="field"><span>单份规格的单位</span><select name="numericUnit">${['克','毫升','升','公斤','斤'].map(unit => `<option ${unit === articleDraft.numericUnit ? 'selected' : ''}>${unit}</option>`).join('')}</select></label></div>

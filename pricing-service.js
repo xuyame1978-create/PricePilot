@@ -27,7 +27,7 @@ function parseFields(text) {
 }
 module.exports = function createService({ request, cloud, read, write, secretAction, fallbackKey, canRemember }) {
   let sessionKey = '';
-  async function modelText(provider, model, text, key, instructions, reportMode = false) {
+  async function modelText(provider, model, text, key, instructions, reportMode = false, image = null) {
     if (provider === 'ollama') {
       const answer = await request('http://127.0.0.1:11434/api/chat', {
         model,
@@ -37,18 +37,18 @@ module.exports = function createService({ request, cloud, read, write, secretAct
         options: {
           temperature: 0,
           num_ctx: reportMode ? 16384 : 4096,
-          num_predict: reportMode ? 2048 : 256,
+          num_predict: image ? 8192 : reportMode ? 2048 : 256,
         },
         messages: [
           { role: 'system', content: instructions },
-          { role: 'user', content: text },
+          { role: 'user', content: text, ...(image ? {images:[image.split(',')[1]]} : {}) },
         ],
       });
       return answer.message?.content || '';
     }
     if (provider !== 'openai') throw Error('请选择模型服务。');
     if (!key) throw Error('请输入 OpenAI API 密钥或设置 OPENAI_API_KEY。');
-    const answer = await cloud('responses', key, { model, instructions, input: text, store: false });
+    const answer = await cloud('responses', key, { model, instructions, input: image ? [{role:'user',content:[{type:'input_text',text},{type:'input_image',image_url:image,detail:'high'}]}] : text, store: false });
     const output = (answer.output || [])
       .flatMap((item) => item.content || [])
       .filter((c) => c.type === 'output_text')
@@ -71,6 +71,11 @@ module.exports = function createService({ request, cloud, read, write, secretAct
       return key;
     }
     const ready = saved.model && (saved.provider === 'ollama' || (saved.provider === 'openai' && hasKey));
+    if (action === 'garment-photo') {
+      if (!ready) throw Error('请先在「模型接入」启用能识图的模型。');
+      const readPhoto=require('./photo-reader');
+      return {...await readPhoto(input,async (prompt,image)=>modelText(saved.provider,saved.model,'请逐行转录这张服装资料。',saved.provider==='openai'?await getKey():'',prompt,true,image)),model:saved.model};
+    }
     if (action === 'garment-search') return garmentSources(input.product);
     if (action === 'garment-evidence') {
       if (!ready) throw Error('请先在「模型接入」启用模型，或手动核对报价。');

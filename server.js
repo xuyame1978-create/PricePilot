@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { execFile } = require('child_process');
 const Garment = require('./web/garment');
+const {photoCommit,mime}=require('./photo-store');
 const port = Number(process.env.PRICEPILOT_PORT || 8320);
 const base = `http://127.0.0.1:${port}`;
 const directory = process.env.PRICEPILOT_DATA_DIR || path.join(__dirname, 'private', 'workbench');
@@ -14,6 +15,8 @@ const routes = {
   '/app.js': 'web/app.js',
   '/ai-ui.js': 'web/ai-ui.js',
   '/report-ui.js': 'web/report-ui.js',
+  '/photo.js':'web/photo.js',
+  '/photo-ui.js':'web/photo-ui.js',
   '/garment.js': 'web/garment.js',
   '/garment-ui.js': 'web/garment-ui.js',
   '/model.js': 'web/model.js',
@@ -32,6 +35,11 @@ function readState() {
     throw err;
   }
 }
+function writeState(next) {
+  fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(stateFile + '.tmp', JSON.stringify(next), 'utf8');
+  fs.renameSync(stateFile + '.tmp', stateFile);
+}
 function openBrowser() {
   if (process.argv.includes('--open')) execFile('rundll32.exe', ['url.dll,FileProtocolHandler', base]);
 }
@@ -49,7 +57,15 @@ const server = http.createServer(async (req, res) => {
       return send(403, { error: '请使用本机入口。' });
     if (req.method === 'GET' && req.url === '/api/health')
       return send(200, { app: 'PricePilot', version: 1 });
-    if (req.url.startsWith('/api/ai/')) {
+    const image=/^\/api\/photos\/([a-f0-9]{64}\.(jpg|png|webp))$/.exec(req.url);
+    if (req.method==='GET' && image) {
+      const file=path.join(directory,'photos',image[1]);
+      if (!fs.existsSync(file)) return send(404,{error:'未找到这张原图。'});
+      res.setHeader('Cross-Origin-Resource-Policy','same-origin');
+      return send(200,fs.readFileSync(file),mime[image[2]]);
+    }
+    const confirmPhoto=req.url==='/api/photo-commit';
+    if (req.url.startsWith('/api/ai/') || confirmPhoto) {
       if (
         req.method !== 'POST' ||
         ![base, `http://localhost:${port}`].includes(req.headers.origin) ||
@@ -60,12 +76,13 @@ const server = http.createServer(async (req, res) => {
       let size = 0;
       for await (const chunk of req) {
         size += chunk.length;
-        if (size > (req.url === '/api/ai/report' ? 73728 : 16384))
+        if (size > (confirmPhoto ? 18*1024*1024 : req.url==='/api/ai/garment-photo' ? 4*1024*1024+1024 : req.url === '/api/ai/report' ? 73728 : 16384))
           return send(413, { error: '请求过大。' });
         chunks.push(chunk);
       }
       try {
         const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        if (confirmPhoto) return send(200,photoCommit(directory,input,readState(),writeState));
         return send(200, await modelService(req.url.slice('/api/ai/'.length), input));
       } catch (err) {
         return send(400, { error: err.message });
@@ -109,9 +126,7 @@ const server = http.createServer(async (req, res) => {
       if (input.rev !== current.rev)
         return send(409, { error: '其他窗口已保存新内容。请刷新后重新操作。' });
       const next = { rev: current.rev + 1, data: input.data };
-      fs.mkdirSync(directory, { recursive: true });
-      fs.writeFileSync(stateFile + '.tmp', JSON.stringify(next), 'utf8');
-      fs.renameSync(stateFile + '.tmp', stateFile);
+      writeState(next);
       return send(200, { rev: next.rev });
     }
     if (req.method === 'GET' && Object.hasOwnProperty.call(routes, req.url)) {

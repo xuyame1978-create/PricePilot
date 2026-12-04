@@ -36,6 +36,10 @@ FunctionEnd
 ; and model settings are never included or removed.
 !macro PayloadFiles action
   !insertmacro ${action} "" "${ROOT}" "server.js"
+  !insertmacro ${action} "" "${ROOT}" "photo-reader.js"
+  !insertmacro ${action} "" "${ROOT}" "photo-store.js"
+  !insertmacro ${action} "web" "${ROOT}\web" "photo.js"
+  !insertmacro ${action} "web" "${ROOT}\web" "photo-ui.js"
   !insertmacro ${action} "" "${ROOT}" "ai.js"
   !insertmacro ${action} "" "${ROOT}" "pricing-service.js"
   !insertmacro ${action} "" "${ROOT}" "market-transport.js"
