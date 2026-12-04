@@ -94,12 +94,13 @@ function home() {
   ${p ? `<a class="resume" href="#compare">继续上次的商品 · ${esc(p.name)}</a>` : ''}</section></div>
   <figure><img src="/assets/pouch-portrait.jpg" alt="陶土色背景上的原色帆布笔袋"><figcaption>帆布笔袋 <span>·</span> 定价示例</figcaption></figure></div>`;
 }
-function editProduct(mode) {
+function editProduct(mode, result) {
   const p = current(),
     editing = mode === 'edit';
   let data = { name: '', cost: '', a: '', b: '' };
   if (editing)
     data = { name: p.name, cost: cash(p.cost), a: compact(p.prices[0]), b: compact(p.prices[1]) };
+  if (mode === 'ai') data = result.fields;
   if (mode === 'extract') {
     if (!draft.trim()) {
       notify('请先描述商品，或填入笔袋示例。');
@@ -109,11 +110,13 @@ function editProduct(mode) {
     data = PP.extract(draft);
   }
   const hint =
-    mode === 'extract'
-      ? '请核对本地规则识别出的商品和金额，补全空白后开始比较。'
-      : editing
-        ? '成本和售价用于当前试算。历史试卖按记录时的成本核算。'
-        : '填写两个想试卖的售价和每件商品的变动成本。';
+    mode === 'ai'
+      ? `字段由 ${esc(result.model)} 提取，请核对商品名称、成本和两个售价。`
+      : mode === 'extract'
+        ? '请核对本地规则识别出的商品和金额，补全空白后开始比较。'
+        : editing
+          ? '成本和售价用于当前试算。历史试卖按记录时的成本核算。'
+          : '填写两个想试卖的售价和每件商品的变动成本。';
   dialog(
     editing ? '修改试算条件' : '确认商品与价格',
     `<p class="muted">${hint}</p><form id="product-form" data-edit="${editing}">
@@ -165,8 +168,17 @@ function empty(msg) {
   return `<div class="empty"><h2>${msg}</h2><a href="#home" class="primary link-btn">描述新品</a></div>`;
 }
 function products() {
-  if (!db.products.length) return empty('先添加第一件商品');
-  return `<div class="page-title"><h1>我的商品</h1><a href="#home" class="primary link-btn">描述新品</a></div><div class="product-list">${db.products.map((p) => `<article><h2>${esc(p.name)}</h2><p>单件变动成本 ${fullPrice(p.cost)} · ${p.prices.map((v) => '¥' + compact(v)).join(' / ')}</p><button class="secondary" data-act="select-product" data-id="${esc(p.id)}">进入试算</button></article>`).join('')}</div>`;
+  const trash = db.trash || [];
+  const cards = db.products
+    .map(
+      (p) =>
+        `<article><h2>${esc(p.name)}</h2><p>单件变动成本 ${fullPrice(p.cost)} · ${p.prices.map(fullPrice).join(' / ')}</p><button class="secondary" data-act="select-product" data-id="${esc(p.id)}">进入试算</button> <button class="text" data-act="delete-product" data-id="${esc(p.id)}">删除定价</button></article>`,
+    )
+    .join('');
+  const bin = trash.length
+    ? `<details class="plan-summary"><summary>已删除的定价（${trash.length}）</summary>${trash.map((p) => `<p>${esc(p.name)} · ${p.prices.map(fullPrice).join(' / ')} <button data-act="restore-product" data-id="${esc(p.id)}">恢复</button></p>`).join('')}</details>`
+    : '';
+  return `<div class="page-title"><h1>我的商品</h1><a href="#home" class="primary link-btn">描述新品</a></div>${cards ? `<div class="product-list">${cards}</div>` : '<p class="blank">暂无商品定价。</p>'}${bin}`;
 }
 function recordTable(rows, previewOnly = false) {
   if (!rows.length) return '<p class="blank">暂无记录。可手动记一笔，或导入收银汇总。</p>';
@@ -206,13 +218,13 @@ function review(p) {
           ...p.plans,
         ]
           .reverse()
-          .map((s) => {
+          .map((s, reversedIndex) => {
             const c = PP.trial(s);
-            return `<p>${esc(new Date(s.at).toLocaleDateString('zh-CN'))} · 试卖 ¥${compact(s.price)} · 假设 ¥${compact(s.prices[s.base])} 售 ${s.qty} 件，贡献 ${fullPrice(c.target)}；另一价位 ¥${compact(s.prices[1 - s.base])} ${c.needed === null ? '无法达到目标' : `至少 ${c.needed} 件，贡献 ${fullPrice(c.total)}`}。</p>`;
+            return `<p>${esc(new Date(s.at).toLocaleDateString('zh-CN'))} · 试卖 ¥${compact(s.price)} · 假设 ¥${compact(s.prices[s.base])} 售 ${s.qty} 件，贡献 ${fullPrice(c.target)}；另一价位 ¥${compact(s.prices[1 - s.base])} ${c.needed === null ? '无法达到目标' : `至少 ${c.needed} 件，贡献 ${fullPrice(c.total)}`}。<button data-act="delete-plan" data-index="${p.plans.length - 1 - reversedIndex}">删除此试算</button></p>`;
           })
           .join('')}</details>`
       : '<p>在价格比较页选择本次试卖价。</p>'
-  }</section></section>
+  }${p.deletedPlans?.length ? `<details><summary>已删除的试算（${p.deletedPlans.length}）</summary>${p.deletedPlans.map((s, i) => `<p>${esc(new Date(s.at).toLocaleString('zh-CN'))} · 试卖 ${fullPrice(s.price)} <button data-act="restore-plan" data-index="${i}">恢复试算</button></p>`).join('')}</details>` : ''}</section></section>
   <aside class="panel entry"><h2>记一笔试卖</h2>${p.name.includes('帆布笔袋') ? '<img src="/assets/pouch-wide.jpg" alt="帆布笔袋示例图">' : ''}<form id="sale-form">${field('门店', 'store', '', { placeholder: '输入门店或网店名称' })}${field('营业日期', 'date', today(), { type: 'date' })}${amountField('折后实际成交单价（元）', 'price', '', { placeholder: '输入实际收取的单价' })}<div class="pair">${amountField('售出件数', 'units', '', { min: 1, step: 1, max: 100000 })}${amountField('整笔优惠（元）', 'discount', '0', { max: 1e11 })}</div><p class="footnote">成交价已含优惠。按当前成本 ${fullPrice(p.cost)} / 件记账。</p>${errLine}<button class="primary wide">保存实际记录</button></form>${button('import', '导入收银表', 'secondary wide')}</aside></div>`;
 }
 function importBox() {
@@ -290,6 +302,64 @@ async function act(action, el) {
   const p = current();
   if (page === 'compare' && ['plan', 'evidence'].includes(action)) PP.quantity($('#qty').value);
   switch (action) {
+    case 'model-settings':
+      await modelSettings();
+      break;
+    case 'extract':
+      await recognizeDescription();
+      break;
+    case 'example-extract':
+      editProduct('ai', { model: '本地规则（笔袋示例）', fields: PP.extract(PP.example) });
+      break;
+    case 'rule-extract':
+      editProduct('extract');
+      break;
+    case 'delete-product': {
+      const item = db.products.find((x) => x.id === el.dataset.id);
+      dialog(
+        '删除这项定价？',
+        `<p>“${esc(item.name)}”及其 ${item.plans.length} 份试算、${item.records.length} 条收银记录将移入「已删除的定价」，可一并恢复。</p><button class="primary" data-act="confirm-delete" data-id="${esc(item.id)}">确认删除</button> ${button('close', '取消', 'secondary')}`,
+      );
+      break;
+    }
+    case 'confirm-delete': {
+      const index = db.products.findIndex((x) => x.id === el.dataset.id);
+      if (index < 0) return;
+      if (!db.trash) db.trash = [];
+      db.trash.push(db.products.splice(index, 1)[0]);
+      if (db.current === el.dataset.id) db.current = db.products[0]?.id || null;
+      await persist();
+      render('products');
+      notify('定价已移入已删除列表');
+      break;
+    }
+    case 'restore-product': {
+      const index = db.trash.findIndex((x) => x.id === el.dataset.id);
+      if (index < 0) return;
+      const item = db.trash.splice(index, 1)[0];
+      db.products.push(item);
+      if (!db.current) db.current = item.id;
+      await persist();
+      render('products');
+      notify('商品定价已恢复');
+      break;
+    }
+    case 'delete-plan':
+    case 'restore-plan': {
+      const index = Number(el.dataset.index),
+        deleting = action === 'delete-plan';
+      if (!p.deletedPlans) p.deletedPlans = [];
+      const removed = p.deletedPlans;
+      const from = deleting ? p.plans : removed,
+        to = deleting ? removed : p.plans;
+      if (!Number.isInteger(index) || !from[index]) return;
+      to.push(from.splice(index, 1)[0]);
+      if (!deleting) to.sort((a, b) => a.at.localeCompare(b.at));
+      await persist();
+      render('review');
+      notify(deleting ? '试算已移入已删除列表' : '试算已恢复');
+      break;
+    }
     case 'settings':
       dialog(
         '经营设置',
@@ -311,7 +381,6 @@ async function act(action, el) {
       break;
     case 'manual-product':
     case 'edit':
-    case 'extract':
       editProduct(action);
       break;
     case 'evidence':
@@ -524,6 +593,21 @@ window.addEventListener('hashchange', () => {
     revision = data.rev;
     db = data.data || initial();
     render();
+    aiCall('status')
+      .then((state) => {
+        if (
+          (!state.model || (state.provider === 'openai' && !state.hasKey)) &&
+          !modal.open &&
+          !sessionStorage.getItem('model-guide')
+        ) {
+          sessionStorage.setItem('model-guide', '1');
+          dialog(
+            '配置商品识别模型',
+            `<p class="muted">连接本机 Ollama 或 OpenAI，识别新品描述中的商品和价格。</p>${button('model-settings', '去配置', 'primary')} ${button('example-extract', '先体验示例', 'secondary')}${errLine}`,
+          );
+        }
+      })
+      .catch(issue);
   } catch (e) {
     main.textContent = '无法打开本机工作台。' + e.message;
   }

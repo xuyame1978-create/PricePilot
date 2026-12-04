@@ -7,9 +7,11 @@ const port = Number(process.env.PRICEPILOT_PORT || 8320);
 const base = `http://127.0.0.1:${port}`;
 const directory = process.env.PRICEPILOT_DATA_DIR || path.join(__dirname, 'private', 'workbench');
 const stateFile = path.join(directory, 'workspace.json');
+const modelService = require('./ai')(directory);
 const routes = {
   '/': 'web/index.html',
   '/app.js': 'web/app.js',
+  '/ai-ui.js': 'web/ai-ui.js',
   '/model.js': 'web/model.js',
   '/style.css': 'web/style.css',
   '/assets/pouch-portrait.jpg': 'web/assets/pouch-portrait.jpg',
@@ -48,6 +50,27 @@ const server = http.createServer(async (req, res) => {
       return send(403, { error: '请使用本机入口。' });
     if (req.method === 'GET' && req.url === '/api/health')
       return send(200, { app: 'PricePilot', version: 1 });
+    if (req.url.startsWith('/api/ai/')) {
+      if (
+        req.method !== 'POST' ||
+        ![base, `http://localhost:${port}`].includes(req.headers.origin) ||
+        req.headers['content-type'] !== 'application/json'
+      )
+        return send(403, { error: '请从本机工作台使用模型服务。' });
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > 16384) return send(413, { error: '请求过大。' });
+        chunks.push(chunk);
+      }
+      try {
+        const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        return send(200, await modelService(req.url.slice('/api/ai/'.length), input));
+      } catch (err) {
+        return send(400, { error: err.message });
+      }
+    }
     if (req.url === '/api/workspace') {
       if (req.method === 'GET') return send(200, readState());
       if (
