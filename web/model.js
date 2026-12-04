@@ -46,6 +46,48 @@ const PP = (() => {
       return 'confirm';
     return 'different';
   }
+  function usableQuote(r) {
+    return (
+      (r.kind === 'piece' || (r.kind === 'weight' && Number.isFinite(r.grams) && r.grams > 0)) &&
+      Number.isSafeInteger(r.cents) &&
+      r.cents > 0 &&
+      r.cents <= 100000000
+    );
+  }
+  function recommendQuote(result, product) {
+    const choices = result.rows
+      .map((r, i) => ({ r, i, match: productMatch(r, product) }))
+      .filter(({ r, match }) => usableQuote(r) && match !== 'different');
+    const selected = choices.find(o => o.i === result.decision?.index);
+    if (selected) {
+      return {
+        index: selected.i,
+        confirm: selected.r.needsConfirmation || selected.match !== 'exact',
+        reason: '模型从公开报价中选中了这条原文。',
+      };
+    }
+    const exact = choices.filter(o => o.match === 'exact' && !o.r.needsConfirmation);
+    const first = exact.find(o => o.r.kind === 'piece') || exact[0];
+    if (!first) {
+      const candidate = choices.find(o => o.r.product || o.r.context?.includes(product));
+      return candidate ? { index: candidate.i, confirm: true, reason: '这条原文的品名或销售规格还需核对。' } : null;
+    }
+    const confirm = !!result.decision; // The model explicitly requested a spec check.
+    if (!result.online && first.r.kind === 'piece') {
+      const spec = r => JSON.stringify([
+        r.unit, r.area || '', r.date || '',
+        r.quote.match(/\d+(?:\.\d+)?\s*(?:公斤|千克|毫升|克|kg|ml|g)/gi) || [],
+      ]);
+      const group = exact.filter(o => o.r.kind === 'piece' && spec(o.r) === spec(first.r));
+      const byPrice = [...new Map(group.map(o => [o.r.cents, o])).values()].sort((a, b) => a.r.cents - b.r.cents);
+      if (byPrice.length > 1) return {
+        index: byPrice[Math.floor((byPrice.length - 1) / 2)].i,
+        confirm,
+        reason: '采用同品、同计价口径的中间一档原文报价，偶数档取较低一档。',
+      };
+    }
+    return { index: first.i, confirm, reason: first.r.kind === 'piece' ? '采用与品名匹配、销售单位明确的一条零售报价。' : '按原文称重报价换算本店单件价格。' };
+  }
   function trial(p) {
     const unit = p.prices.map((price) => price - p.cost);
     const i = p.base,
@@ -149,5 +191,5 @@ const PP = (() => {
     });
     return [...result.values()];
   }
-  return { money, quantity, dateCheck, cash, compact, productMatch, trial, salesCsv };
+  return { money, quantity, dateCheck, cash, compact, productMatch, recommendQuote, trial, salesCsv };
 })();

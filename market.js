@@ -68,7 +68,7 @@ async function retrieve(product, focus) {
     params: {
       protocolVersion: '2025-03-26',
       capabilities: {},
-      clientInfo: { name: 'PricePilot', version: '0.5.0' },
+      clientInfo: { name: 'PricePilot', version: '0.5.1' },
     },
   });
   const session = handshake.session,

@@ -82,19 +82,6 @@ function go(dest) {
 function profileControls() {
   return `<div class="profile-input"><div class="radios" role="group" aria-label="经营阶段">${['筹备中', '单店', '多店或品牌'].map((s) => `<label><input type="radio" name="stage" value="${s}" ${db.profile.stage === s ? 'checked' : ''}><span>${s}</span></label>`).join('')}</div><select name="channel" aria-label="经营渠道"><option value="">选择渠道</option>${['线下门店', '线上经营'].map((s) => `<option ${db.profile.channel === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>`;
 }
-function editProduct() {
-  const p = current();
-  dialog(
-    '修改试算条件',
-    `<form id="product-form">${field('商品名称', 'name', p.name)}${amountField('单件变动成本（元）', 'cost', cash(p.cost))}
-    <div class="pair">${amountField('方案 A 售价（元）', 'a', compact(p.prices[0]), { min: 0.01 })}${amountField('方案 B 售价（元）', 'b', compact(p.prices[1]), { min: 0.01 })}</div>
-    ${errLine}<button class="primary wide">保存试算条件</button></form>`,
-  );
-  if (p.records.length || p.plans.length) content.querySelector('[name=name]').readOnly = true;
-}
-function productStrip(p) {
-  return `<div class="product-strip"><span class="product-icon" aria-hidden="true">品</span><h2>${esc(p.name)}</h2><div class="strip-meta"><span>${esc(db.profile.channel || '渠道未设置')}</span>${button('edit', `单件变动成本 <strong>¥${cash(p.cost)}</strong>　✎`, 'secondary')}</div></div>`;
-}
 function resultHTML(p) {
   const c = PP.trial(p),
     i = p.base,
@@ -106,12 +93,17 @@ function resultHTML(p) {
       : `${price[i]} 元卖 ${p.qty} 件，${price[j]} 元至少卖 ${c.needed} 件`;
   return `<div class="result"><div>等量客流下的试算</div><h2>${title}</h2><p>方案 ${'AB'[i]} 总贡献 <strong>${fullPrice(c.target)}</strong><span> / </span>${c.total === null ? '另一方案单件贡献小于或等于零' : `方案 ${'AB'[j]} 总贡献 <strong>${fullPrice(c.total)}</strong>`}</p></div>`;
 }
-function compare(p) {
-  if (p.prices.length === 1 && p.report) return singlePricePage(p);
-  return `${productStrip(p)}<h1 class="compare-title">价格试算</h1>
+function compare(product) {
+  const last = product.plans[product.plans.length - 1];
+  const headline = product.report ? singlePricePage(product) : `<section class="article-sheet"><h1>${esc(product.name)}</h1>
+    ${last ? `<p>上次保存的试卖价 <strong>${fullPrice(last.price)}</strong></p>` : ''}
+    ${button('recommend-existing', '推荐一个试卖价', 'primary')} <a href="#review">查看试卖记录</a></section>`;
+  const p = product.legacyTrial || product;
+  if (p.prices.length !== 2) return headline;
+  return `${headline}<details class="article-sheet article-evidence"><summary>查看旧版双价试算</summary>
   <div class="cards">${p.prices.map((price, i) => `<section class="price-card ${i ? 'green' : 'sand'}"><h3>方案 ${'AB'[i]}</h3><div class="price-data"><strong><small>¥</small>${compact(price)}</strong><div><span>单件贡献</span><b>${fullPrice(price - p.cost)}</b></div></div></section>`).join('')}</div>
   <div id="result" aria-live="polite">${resultHTML(p)}</div>
-  <div class="compare-actions"><div class="assume"><select aria-label="假设销量对应售价" name="base">${p.prices.map((v, i) => `<option value="${i}" ${p.base === i ? 'selected' : ''}>假设 ${compact(v)} 元卖出</option>`).join('')}</select><div class="stepper">${button('minus', '−')}<input id="qty" aria-label="假设销量" type="number" min="0" max="100000" step="1" value="${p.qty}"><span>件</span>${button('plus', '＋')}</div></div><div class="tools">${button('evidence', '查看依据', 'text')}${button('plan', '保存试卖价', 'primary')}</div></div>${errLine}`;
+  <div class="compare-actions"><div class="assume"><select aria-label="假设销量对应售价" name="base">${p.prices.map((v, i) => `<option value="${i}" ${p.base === i ? 'selected' : ''}>假设 ${compact(v)} 元卖出</option>`).join('')}</select><div class="stepper">${button('minus', '−')}<input id="qty" aria-label="假设销量" type="number" min="0" max="100000" step="1" value="${p.qty}"><span>件</span>${button('plus', '＋')}</div></div><div class="tools">${button('evidence', '查看依据', 'text')}${product.legacyTrial ? '' : button('article-cost', '修改成本', 'secondary')}</div></div>${errLine}</details>`;
 }
 function evidence(p) {
   const c = PP.trial(p),
@@ -125,12 +117,6 @@ function evidence(p) {
   <dt>贡献口径</dt><dd>试算假设按候选价成交。贡献用于覆盖房租、固定工资等固定开支。</dd></dl>`,
   );
 }
-function choosePlan(p) {
-  dialog(
-    '保存试卖价',
-    `<p class="muted">为${esc(p.name)}选择本次试卖的挂牌价，实际成交后再记账。</p><form id="plan-form"><div class="choices">${p.prices.map((v, i) => `<label><input name="plan" type="radio" value="${i}" required>方案 ${'AB'[i]}　<strong>¥${compact(v)}</strong></label>`).join('')}</div>${errLine}<button class="primary wide">保存并去记录</button></form>`,
-  );
-}
 function empty(msg) {
   return `<div class="empty"><h2>${msg}</h2><a href="#home" class="primary link-btn">描述新品</a></div>`;
 }
@@ -139,7 +125,7 @@ function products() {
   const cards = db.products
     .map(
       (p) =>
-        `<article><h2>${esc(p.name)}</h2><p>单件变动成本 ${fullPrice(p.cost)} · ${p.prices.map(fullPrice).join(' / ')}</p><button class="secondary" data-act="select-product" data-id="${esc(p.id)}">进入试算</button> <button class="text" data-act="delete-product" data-id="${esc(p.id)}">删除定价</button></article>`,
+        `<article><h2>${esc(p.name)}</h2><p>${p.report ? '已采用 ' + fullPrice(p.report.price) + ' / ' + esc(p.report.unit) : '旧版试算'} · 单件成本 ${fullPrice(p.cost)}</p><button class="secondary" data-act="select-product" data-id="${esc(p.id)}">${p.report ? '查看定价' : '获取推荐价'}</button> <button class="text" data-act="delete-product" data-id="${esc(p.id)}">删除定价</button></article>`,
     )
     .join('');
   const bin = trash.length
@@ -171,14 +157,14 @@ function review(p) {
   const guidance = visible.length
     ? new Set(visible.map((r) => r.store)).size > 1
       ? '这些记录来自不同门店。请在同一门店按可比时段分别试价，并记录客流和优惠。'
-      : '继续记录两个价位在相近日期、客流和优惠条件下的成交，再比较同一时段的总贡献。'
+      : '继续记录这个试卖价在相近时段的成交、客流和优惠，观察贡献是否稳定。'
     : '先记录营业日期、门店和实际售出的件数，试价时同步观察客流。';
   return `<div class="review-grid"><section><div class="page-title"><h1>试卖复盘</h1><select id="store-filter" aria-label="按门店筛选"><option value="">全部门店</option>${stores.map((s) => `<option ${s === storeFilter ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
   <div class="panel ledger"><h2>${esc(p.name)} · 试卖记录</h2>
   <div class="totals"><div><small>售出件数</small><b>${visible.length ? units : '—'} <em>件</em></b></div><div><small>总贡献</small><b>${visible.length ? fullPrice(visible.some((r) => r.cost == null) ? null : visible.reduce((n, r) => n + r.net - r.cost, 0)) : '—'}</b></div></div>
   ${recordTable(visible)}<p class="footnote">实收均价为净销售额 ÷ 售出件数。${p.report ? '本表贡献扣除已售成本，报损另计入时段对照。' : ''}点击贡献可看明细。</p>
   <div class="observation"><strong>建议继续观察</strong><p>${guidance}</p></div></div>
-  <section class="plan-summary"><div class="row"><h3>试卖计划</h3><a href="#compare">返回价格试算</a></div>${
+  <section class="plan-summary"><div class="row"><h3>试卖计划</h3><a href="#compare">查看商品定价</a></div>${
     last
       ? `<p>已选试卖价 <strong>¥${compact(last.price)}</strong> · 保存时单件成本 ${fullPrice(last.cost)}</p><details><summary>查看已保存的试算（${p.plans.length}）</summary>${[
           ...p.plans,
@@ -191,9 +177,9 @@ function review(p) {
             return `<p>${esc(new Date(s.at).toLocaleDateString('zh-CN'))} · 试卖 ¥${compact(s.price)} · 假设 ¥${compact(s.prices[s.base])} 售 ${s.qty} 件，贡献 ${fullPrice(c.target)}；另一价位 ¥${compact(s.prices[1 - s.base])} ${c.needed === null ? '无法达到目标' : `至少 ${c.needed} 件，贡献 ${fullPrice(c.total)}`}。<button data-act="delete-plan" data-index="${p.plans.length - 1 - reversedIndex}">删除此试算</button></p>`;
           })
           .join('')}</details>`
-      : '<p>在价格比较页选择本次试卖价。</p>'
+      : '<p>当前没有已保存的试卖计划。</p>'
   }${p.deletedPlans?.length ? `<details><summary>已删除的试算（${p.deletedPlans.length}）</summary>${p.deletedPlans.map((s, i) => `<p>${esc(new Date(s.at).toLocaleString('zh-CN'))} · 试卖 ${fullPrice(s.price)} <button data-act="restore-plan" data-index="${i}">恢复试算</button></p>`).join('')}</details>` : ''}${p.report ? reportReference(p) + button('article-cost', '补充或修改成本', 'secondary') + observedTrials(p) : ''}</section></section>
-  <aside class="panel entry"><h2>记一笔试卖</h2><form id="sale-form">${field('门店', 'store', '', { placeholder: '输入门店或网店名称' })}${field('营业日期', 'date', today(), { type: 'date' })}${amountField('折后实际成交单价（元）', 'price', '', { optional: !!p.report, placeholder: '输入实际收取的单价' })}<div class="pair">${amountField('售出件数', 'units', '', { min: p.report ? 0 : 1, step: 1, max: 100000 })}${amountField('整笔优惠（元）', 'discount', '0', { max: 1e11 })}</div>${p.report ? trialPeriodInputs() : ''}<p class="footnote">${p.cost == null ? '成交价已含优惠。成本可稍后补充，贡献暂待核算。' : `成交价已含优惠。按当前成本 ${fullPrice(p.cost)} / 件记账。`}</p>${errLine}<button class="primary wide">保存实际记录</button></form>${button('import', '导入收银表', 'secondary wide')}</aside></div>`;
+  <aside class="panel entry"><h2>记一笔试卖</h2><form id="sale-form">${field('门店', 'store', '', { placeholder: '输入门店或网店名称' })}${field('营业日期', 'date', today(), { type: 'date' })}${amountField('折后实际成交单价（元）', 'price', '', { optional: !!p.report, placeholder: '输入实际收取的单价' })}<div class="pair">${amountField('售出件数', 'units', '', { min: p.report ? 0 : 1, step: 1, max: 100000 })}${amountField('整笔优惠（元）', 'discount', '0', { max: 1e11 })}</div>${p.report ? trialPeriodInputs(last?.price) : ''}<p class="footnote">${p.cost == null ? '成交价已含优惠。成本可稍后补充，贡献暂待核算。' : `成交价已含优惠。按当前成本 ${fullPrice(p.cost)} / 件记账。`}</p>${errLine}<button class="primary wide">保存实际记录</button></form>${button('import', '导入收银表', 'secondary wide')}</aside></div>`;
 }
 function importBox() {
   preview = null;
@@ -281,7 +267,7 @@ function refreshResult(p) {
 }
 async function act(action, el) {
   const p = current();
-  if (page === 'compare' && ['plan', 'evidence'].includes(action)) PP.quantity($('#qty').value);
+  if (action === 'evidence') PP.quantity($('#qty').value);
   switch (action) {
     case 'local-pricing':
       sessionStorage.setItem('local-pricing', '1');
@@ -356,27 +342,28 @@ async function act(action, el) {
     case 'close':
       modal.close();
       break;
-    case 'edit':
-      editProduct();
-      break;
     case 'evidence':
-      evidence(p);
-      break;
-    case 'plan':
-      choosePlan(p);
+      evidence({ ...p, ...p.legacyTrial });
       break;
     case 'plus':
-    case 'minus':
-      p.qty = Math.min(100000, Math.max(0, p.qty + (action === 'plus' ? 1 : -1)));
-      $('#qty').value = p.qty;
-      refreshResult(p);
+    case 'minus': {
+      const trial = p.legacyTrial || p;
+      trial.qty = Math.min(100000, Math.max(0, trial.qty + (action === 'plus' ? 1 : -1)));
+      $('#qty').value = trial.qty;
+      refreshResult(trial);
       await persist();
       break;
-    case 'select-product':
+    }
+    case 'select-product': {
       db.current = el.dataset.id;
       storeFilter = '';
       await persist();
-      go('compare');
+      if (current().report) go('compare');
+      else startProductRecommendation(current());
+      break;
+    }
+    case 'recommend-existing':
+      startProductRecommendation(p);
       break;
     case 'detail':
       details(p, el.dataset.id);
@@ -425,23 +412,16 @@ document.addEventListener('click', (e) => {
   const action = el.id === 'settings' ? 'settings' : el.dataset.act;
   if (action) act(action, el).catch(issue);
 });
-document.addEventListener(
-  'toggle',
-  (e) => {
-    if (e.target.matches('.manual-source')) refreshSearchButton(e.target.closest('form'));
-  },
-  true,
-);
 document.addEventListener('input', (e) => {
   if (e.target.closest('#article-use')) refreshArticleInputs(e.target.form);
   if (e.target.closest('#article-form')) {
-    articleDraft = Object.fromEntries(new FormData(e.target.form));
-    refreshSearchButton(e.target.form);
+    Object.assign(articleDraft, Object.fromEntries(new FormData(e.target.form)));
   }
   if (e.target.id === 'qty') {
     try {
-      current().qty = PP.quantity(e.target.value);
-      refreshResult(current());
+      const trial = current().legacyTrial || current();
+      trial.qty = PP.quantity(e.target.value);
+      refreshResult(trial);
       persist().catch(issue);
     } catch (err) {
       $('#result').innerHTML = '<div class="result">请输入有效的假设件数以继续试算。</div>';
@@ -462,18 +442,11 @@ document.addEventListener('change', async (e) => {
       return;
     }
     if (modal.open) return;
-    if (e.target.id === 'article-choice') {
-      analysis.selection = '已采用你选定的原文报价。';
-      selectedQuote = e.target.value === '' ? null : Number(e.target.value);
-      articleCost = '';
-      articleGrams = '';
-      render('report');
-      return;
-    }
     if (e.target.name === 'base') {
-      current().base = Number(e.target.value);
-      $('#qty').value = current().qty;
-      refreshResult(current());
+      const trial = current().legacyTrial || current();
+      trial.base = Number(e.target.value);
+      $('#qty').value = trial.qty;
+      refreshResult(trial);
       await persist();
     }
     if (e.target.id === 'store-filter') {
@@ -520,25 +493,6 @@ document.addEventListener('submit', async (e) => {
       await persist();
       render();
       notify('经营设置已保存');
-    }
-    if (form.id === 'product-form') {
-      const name = v.name.trim(),
-        cost = PP.money(v.cost),
-        prices = [PP.money(v.a), PP.money(v.b)];
-      if (!name || prices[0] === prices[1] || prices.includes(0))
-        throw Error('请填写商品名称和两个不同的正数售价。');
-      Object.assign(p, { name, cost, prices });
-      await persist();
-      modal.close();
-      go('compare');
-    }
-    if (form.id === 'plan-form') {
-      const { cost, prices, base, qty } = p;
-      p.plans.push({ price: prices[Number(v.plan)], cost, prices: [...prices], base, qty, at: stamp() });
-      await persist();
-      storeFilter = '';
-      go('review');
-      notify('试卖价已保存');
     }
     if (form.id === 'sale-form') {
       const store = v.store.trim();

@@ -341,6 +341,13 @@ blockquote {
 .article-sheet select {
   max-width: 100%;
 }
+.optional-cost {
+  margin-top: 16px;
+}
+.optional-cost summary {
+  cursor: pointer;
+  color: var(--green);
+}
 .article-evidence summary,
 .period-fields summary {
   font-weight: 650;
