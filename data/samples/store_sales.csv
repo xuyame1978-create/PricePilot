@@ -1,0 +1,3 @@
+source_name,collected_at,store_id,business_date,product_id,product_name,currency,unit_list_price,units_sold,discount_total,refund_total,net_item_revenue,variable_cost_total,is_simulated
+模拟线下收银,2026-12-01T21:00:00+08:00,DEMO-S01,2026-12-01,DEMO-P01,帆布笔袋,CNY,19,10,10,0,180,100,true
+模拟线下收银,2026-12-02T21:00:00+08:00,DEMO-S01,2026-12-02,DEMO-P01,帆布笔袋,CNY,24,7,0,0,168,70,true

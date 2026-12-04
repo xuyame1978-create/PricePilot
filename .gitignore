@@ -1,0 +1,32 @@
+# 本地凭证与商家资料
+.env
+.env.*
+!.env.example
+/private/
+/secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite*
+*.db
+*.db-*
+/data/*
+!/data/samples/
+/data/samples/*
+!/data/samples/listing_observations.csv
+!/data/samples/store_sales.csv
+
+# 本地开发和打包产物
+__pycache__/
+.venv/
+node_modules/
+dist/
+build/
+*.log
+*.exe
+*.msi
+*.zip
+~$*
+.DS_Store
+Thumbs.db
