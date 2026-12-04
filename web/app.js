@@ -94,6 +94,7 @@ function resultHTML(p) {
   return `<div class="result"><div>等量客流下的试算</div><h2>${title}</h2><p>方案 ${'AB'[i]} 总贡献 <strong>${fullPrice(c.target)}</strong><span> / </span>${c.total === null ? '另一方案单件贡献小于或等于零' : `方案 ${'AB'[j]} 总贡献 <strong>${fullPrice(c.total)}</strong>`}</p></div>`;
 }
 function compare(product) {
+  if (product.garment) return garmentsPrices(product);
   const last = product.plans[product.plans.length - 1];
   const headline = product.report ? singlePricePage(product) : `<section class="article-sheet"><h1>${esc(product.name)}</h1>
     ${last ? `<p>上次保存的试卖价 <strong>${fullPrice(last.price)}</strong></p>` : ''}
@@ -125,7 +126,7 @@ function products() {
   const cards = db.products
     .map(
       (p) =>
-        `<article><h2>${esc(p.name)}</h2><p>${p.report ? '已采用 ' + fullPrice(p.report.price) + ' / ' + esc(p.report.unit) : '旧版试算'} · 单件成本 ${fullPrice(p.cost)}</p><button class="secondary" data-act="select-product" data-id="${esc(p.id)}">${p.report ? '查看定价' : '获取推荐价'}</button> <button class="text" data-act="delete-product" data-id="${esc(p.id)}">删除定价</button></article>`,
+        `<article><h2>${esc(p.name)}</h2><p>${p.garment ? '服装档案 · 进货 ' + (p.garment.quantity??'待补') + ' 件' : p.report ? '已采用 ' + fullPrice(p.report.price) + ' / ' + esc(p.report.unit) : '旧版试算'} · 单件成本 ${fullPrice(p.cost)}</p><button class="secondary" data-act="select-product" data-id="${esc(p.id)}">${p.garment || p.report ? '查看定价' : '获取推荐价'}</button> <button class="text" data-act="delete-product" data-id="${esc(p.id)}">删除定价</button></article>`,
     )
     .join('');
   const bin = trash.length
@@ -162,7 +163,7 @@ function review(p) {
   return `<div class="review-grid"><section><div class="page-title"><h1>试卖复盘</h1><select id="store-filter" aria-label="按门店筛选"><option value="">全部门店</option>${stores.map((s) => `<option ${s === storeFilter ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
   <div class="panel ledger"><h2>${esc(p.name)} · 试卖记录</h2>
   <div class="totals"><div><small>售出件数</small><b>${visible.length ? units : '—'} <em>件</em></b></div><div><small>总贡献</small><b>${visible.length ? fullPrice(visible.some((r) => r.cost == null) ? null : visible.reduce((n, r) => n + r.net - r.cost, 0)) : '—'}</b></div></div>
-  ${recordTable(visible)}<p class="footnote">实收均价为净销售额 ÷ 售出件数。${p.report ? '本表贡献扣除已售成本，报损另计入时段对照。' : ''}点击贡献可看明细。</p>
+  ${recordTable(visible)}<p class="footnote">实收均价为净销售额 ÷ 售出件数。${p.report || p.garment ? '本表贡献扣除已售成本，报损另计入时段对照。' : ''}点击贡献可看明细。</p>
   <div class="observation"><strong>建议继续观察</strong><p>${guidance}</p></div></div>
   <section class="plan-summary"><div class="row"><h3>试卖计划</h3><a href="#compare">查看商品定价</a></div>${
     last
@@ -171,6 +172,7 @@ function review(p) {
         ]
           .reverse()
           .map((s, reversedIndex) => {
+            if (s.kind === 'garment') return `<p>${esc(s.basis)} · 试卖 ${fullPrice(s.price)} · 保存时单件贡献 ${fullPrice(s.contribution)} <button data-act="delete-plan" data-index="${p.plans.length - 1 - reversedIndex}">删除此试算</button></p>`;
             if (s.kind === 'report')
               return `<p>参考报价试卖 ${fullPrice(s.price)} · 保存时单件成本 ${fullPrice(s.cost)} <button data-act="delete-plan" data-index="${p.plans.length - 1 - reversedIndex}">删除此试算</button></p>`;
             const c = PP.trial(s);
@@ -178,8 +180,8 @@ function review(p) {
           })
           .join('')}</details>`
       : '<p>当前没有已保存的试卖计划。</p>'
-  }${p.deletedPlans?.length ? `<details><summary>已删除的试算（${p.deletedPlans.length}）</summary>${p.deletedPlans.map((s, i) => `<p>${esc(new Date(s.at).toLocaleString('zh-CN'))} · 试卖 ${fullPrice(s.price)} <button data-act="restore-plan" data-index="${i}">恢复试算</button></p>`).join('')}</details>` : ''}${p.report ? reportReference(p) + button('article-cost', '补充或修改成本', 'secondary') + observedTrials(p) : ''}</section></section>
-  <aside class="panel entry"><h2>记一笔试卖</h2><form id="sale-form">${field('门店', 'store', '', { placeholder: '输入门店或网店名称' })}${field('营业日期', 'date', today(), { type: 'date' })}${amountField('折后实际成交单价（元）', 'price', '', { optional: !!p.report, placeholder: '输入实际收取的单价' })}<div class="pair">${amountField('售出件数', 'units', '', { min: p.report ? 0 : 1, step: 1, max: 100000 })}${amountField('整笔优惠（元）', 'discount', '0', { max: 1e11 })}</div>${p.report ? trialPeriodInputs(last?.price) : ''}<p class="footnote">${p.cost == null ? '成交价已含优惠。成本可稍后补充，贡献暂待核算。' : `成交价已含优惠。按当前成本 ${fullPrice(p.cost)} / 件记账。`}</p>${errLine}<button class="primary wide">保存实际记录</button></form>${button('import', '导入收银表', 'secondary wide')}</aside></div>`;
+  }${p.deletedPlans?.length ? `<details><summary>已删除的试算（${p.deletedPlans.length}）</summary>${p.deletedPlans.map((s, i) => `<p>${esc(new Date(s.at).toLocaleString('zh-CN'))} · 试卖 ${fullPrice(s.price)} <button data-act="restore-plan" data-index="${i}">恢复试算</button></p>`).join('')}</details>` : ''}${p.garment ? '<a href="#garment-prices">查看服装成本与报价依据</a>' + observedTrials(p) : p.report ? reportReference(p) + button('article-cost', '补充或修改成本', 'secondary') + observedTrials(p) : ''}</section></section>
+  <aside class="panel entry"><h2>记一笔试卖</h2><form id="sale-form">${field('门店', 'store', '', { placeholder: '输入门店或网店名称' })}${field('营业日期', 'date', today(), { type: 'date' })}${amountField('折后实际成交单价（元）', 'price', '', { optional: !!(p.report || p.garment), placeholder: '输入实际收取的单价' })}<div class="pair">${amountField('售出件数', 'units', '', { min: p.report || p.garment ? 0 : 1, step: 1, max: 100000 })}${amountField('整笔优惠（元）', 'discount', '0', { max: 1e11 })}</div>${p.report || p.garment ? trialPeriodInputs(last?.price) : ''}<p class="footnote">${p.cost == null ? '成交价已含优惠。成本可稍后补充，贡献暂待核算。' : `成交价已含优惠。按当前成本 ${fullPrice(p.cost)} / 件记账。${p.garment ? (p.garment.feeBps == null ? '手续费率待补。' : '另按实收计 ' + compact(p.garment.feeBps) + '% 手续费。') : ''}`}</p>${errLine}<button class="primary wide">保存实际记录</button></form>${button('import', '导入收银表', 'secondary wide')}</aside></div>`;
 }
 function importBox() {
   preview = null;
@@ -212,6 +214,7 @@ function details(p, recordId) {
     ['变动成本总额', fullPrice(r.cost)],
     ['贡献金额', fullPrice(r.cost == null ? null : r.net - r.cost)],
   ];
+  if (r.fee != null) items.push(['其中按实收计的手续费',fullPrice(r.fee)]);
   if (r.kind === 'csv')
     items.push(
       ['收银表标价', fullPrice(r.list)],
@@ -231,7 +234,7 @@ function details(p, recordId) {
       ['已确认报损', r.period.wasted + ' 件'],
       [
         '扣除报损后时段贡献',
-        fullPrice(r.unitCost == null ? null : r.net - r.cost - r.unitCost * r.period.wasted),
+        fullPrice(r.unitCost == null || r.cost == null ? null : r.net - r.cost - r.unitCost * r.period.wasted),
       ],
     );
   dialog(
@@ -242,12 +245,12 @@ function details(p, recordId) {
 function render(dest) {
   const p = current();
   page = dest || location.hash.slice(1) || 'home';
-  const pages = ['home', 'products', 'compare', 'review', 'report'];
+  const pages = [...garmentPages, 'home', 'products', 'compare', 'review', 'report'];
   if (!pages.includes(page)) page = 'home';
-  const nav = { report: 'home', compare: 'products' }[page] || page;
+  const nav = garmentPages.includes(page) ? 'home' : { report: 'home', compare: 'products' }[page] || page;
   document.querySelectorAll('nav a').forEach((a) => a.toggleAttribute('aria-current', a.hash === '#' + nav));
   if (modal.open) modal.close();
-  main.innerHTML =
+  main.innerHTML = garmentPages.includes(page) ? garmentPage(page,p) :
     page === 'home'
       ? articleInput()
       : page === 'report'
@@ -260,6 +263,10 @@ function render(dest) {
               ? compare(p)
               : review(p);
   main.className = 'page-' + page;
+  if(page === 'garment-quotes' && pendingGarmentSearch && p?.id === pendingGarmentSearch) {
+    pendingGarmentSearch=null;
+    searchGarment(p,main.querySelector('[data-act="garment-search"]')).catch(issue);
+  }
 }
 function refreshResult(p) {
   $('#result').innerHTML = resultHTML(p);
@@ -267,6 +274,7 @@ function refreshResult(p) {
 }
 async function act(action, el) {
   const p = current();
+  if (action.startsWith('garment-')) return garmentAction(action,p,el);
   if (action === 'evidence') PP.quantity($('#qty').value);
   switch (action) {
     case 'reload':
@@ -361,7 +369,8 @@ async function act(action, el) {
       db.current = el.dataset.id;
       storeFilter = '';
       await persist();
-      if (current().report) go('compare');
+      if (current().garment) { garmentDraft=null;go('garment-prices'); }
+      else if (current().report) go('compare');
       else startProductRecommendation(current());
       break;
     }
@@ -416,6 +425,7 @@ document.addEventListener('click', (e) => {
   if (action) act(action, el).catch(issue);
 });
 document.addEventListener('input', (e) => {
+  if (e.target.form?.id==='garment-trial') updateTrial(e.target.form);
   if (e.target.closest('#article-use')) refreshArticleInputs(e.target.form);
   if (e.target.closest('#article-form')) {
     Object.assign(articleDraft, Object.fromEntries(new FormData(e.target.form)));
@@ -469,7 +479,12 @@ document.addEventListener('submit', async (e) => {
   try {
     const v = Object.fromEntries(new FormData(form)),
       p = current();
+    if (form.id==='garment-intake') { if (!v.description.trim()) throw Error('请先描述进货。');startGarment(v.description);return; }
+    if (form.id==='garment-profile-form') { await saveGarmentProfile(v);return; }
+    if (form.id==='garment-quote-form') { await saveQuote(p,form,v);return; }
+    if (form.id==='garment-trial') { await submitTrial(p,v,e.submitter?.value||'save');return; }
     if (form.id === 'article-form') {
+      if (!window.pricePilotRequest && !articleDraft.productId && Garment.isIntake(v.product)) { startGarment(v.product);return; }
       await analyzeArticle(form, v);
       return;
     }
@@ -501,11 +516,12 @@ document.addEventListener('submit', async (e) => {
     if (form.id === 'sale-form') {
       const store = v.store.trim();
       if (!store) throw Error('请输入门店名称。');
-      const units = PP.quantity(v.units, !!(p.report && v.completePeriod)),
+      const units = PP.quantity(v.units, !!((p.report || p.garment) && v.completePeriod)),
         price = units ? PP.money(v.price, '实际成交单价') : null,
         discount = PP.money(v.discount, '优惠', 1e11);
       if (!units && (v.price || discount)) throw Error('零销量时请留空实际成交价，优惠填 0。');
       const period = collectTrialPeriod(p, v, store);
+      const fee=p.garment?.feeBps==null?null:Math.round((price||0)*units*p.garment.feeBps/10000);
       p.records.push({
         ...period,
         id: id(),
@@ -518,7 +534,8 @@ document.addEventListener('submit', async (e) => {
         discount,
         refund: 0,
         net: units ? price * units : 0,
-        cost: p.cost == null ? null : p.cost * units,
+        cost: p.cost == null || (p.garment && fee==null) ? null : p.cost * units + (fee||0),
+        ...(p.garment ? {fee,feeBps:p.garment.feeBps} : {}),
         unitCost: p.cost,
         source: '店主手动记录',
         at: stamp(),

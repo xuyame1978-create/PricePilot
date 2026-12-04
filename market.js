@@ -30,7 +30,7 @@ async function retrieve(product, focus) {
     params: {
       protocolVersion: '2025-03-26',
       capabilities: {},
-      clientInfo: { name: 'PricePilot', version: '0.6.1' },
+      clientInfo: { name: 'PricePilot', version: '0.7.0' },
     },
   });
   const session = handshake.session,
@@ -45,7 +45,8 @@ async function retrieve(product, focus) {
         params: {
           name: 'web_search_exa',
           arguments: {
-            query: focus === 'volume' ?
+            query: focus === 'garment' ? '中国大陆 ' + product + ' 服装单件零售价 品牌厂家款号 面料规格 普通价格 会员条件 单件运费' :
+              focus === 'volume' ?
               '中国大陆 ' + spec.name + ' ' + spec.size.amount + 'mL ' + (spec.size.amount / 1000) + '升 饮品菜单或商家商品页 单杯或单瓶零售价 或每升售价' :
               focus === 'weight' ?
               `中国大陆 ${spec.name} ${spec.grams}g ${spec.grams}克 淘宝 京东 商家商品详情 在售价 零售价 单份净含量 或按斤售价` :
@@ -54,7 +55,7 @@ async function retrieve(product, focus) {
               '」' + (focus === 'menu' ? '门店菜单、价目表或记者到店走访' :
                 focus === 'store' ? '品牌官网商城单品页，标明零售价和销售单位' : '商家官网商品页、门店菜单或媒体实地走访') +
               '，人民币零售标价，单件价格和销售规格。',
-            objective:
+            objective: focus === 'garment' ? '摘录具体单品页上的品牌、款号、颜色尺码、用料、普通标价、会员价、起购和运费条件。保留原文，不推算价格。' :
               '优先近期的单款商品页或门店报价，摘取包含产品名、人民币零售价和单位的原句及原文链接。排除批发、促销、配件、教程和海外商品。',
             numResults: 8,
           },
@@ -335,4 +336,20 @@ async function reviewMarket(product, decide, search = searchMarket) {
     return { ...result, reviewError: e instanceof SyntaxError ? '模型输出无法解析。' : e.message, steps };
   }
 }
-module.exports = { searchMarket, analyzeResults, reviewMarket };
+async function garmentSources(value) {
+  const product = typeof value === 'string' ? value.trim() : '';
+  if (!product || product.length > 120) throw Error('请先确认服装品名和款号。');
+  const docs = documents(await retrieve(product, 'garment'));
+  const observedAt = new Date().toISOString();
+  const leads = [];
+  for (const doc of docs) {
+    if (foreignDocument(doc)) continue;
+    const lines = doc.body.split(/\n/).map(s => s.trim()).filter(Boolean);
+    const i = lines.findIndex(s => /(?:[¥￥]\s*\d|\d(?:\.\d+)?\s*元|(?:标价|售价|会员价)\s*[:：]?\s*\d)/.test(s));
+    if (i < 0) continue;
+    const excerpt = lines.slice(Math.max(0,i-2),i+5).join('\n');
+    leads.push({source:doc.source,url:doc.url,raw:(doc.source+'\n'+excerpt).slice(0,4200),observedAt});
+  }
+  return {leads};
+}
+module.exports = { searchMarket, analyzeResults, reviewMarket, garmentSources };

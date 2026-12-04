@@ -6,7 +6,7 @@ let articleDraft = blankArticle(),
   articleAmount = '',
   articleCost = '';
 function articleInput() {
-  return `<section class="article-sheet intake"><h1>你卖的是什么产品？</h1><form id="article-form">
+  return `<section class="article-sheet intake"><h1>你卖的是什么产品？</h1>${window.pricePilotRequest ? '' : `<button class="garment-entry" type="button" data-act="garment-new"><strong>服装进货定价</strong><span>描述进货，核对同行价，比较试卖方案 →</span></button>`}<form id="article-form">
     ${field('产品名称', 'product', articleDraft.product, { placeholder: '填写本店产品名称' })}
     ${field('单份规格（容量或重量，选填）', 'serving', articleDraft.serving, { optional: true, placeholder: '例如 700毫升、0.7L 或 500克' })}
     <div id="size-unit" ${bareSize(articleDraft.serving) ? '' : 'hidden'}><label class="field"><span>单份规格的单位</span><select name="numericUnit">${['克','毫升','升','公斤','斤'].map(unit => `<option ${unit === articleDraft.numericUnit ? 'selected' : ''}>${unit}</option>`).join('')}</select></label></div>
@@ -207,7 +207,7 @@ function trialPeriodInputs(trialPrice) {
     ${amountField('确认报损件数', 'wasted', '', { optional: true, step: 1, max: 100000 })}</div></details>`;
 }
 function collectTrialPeriod(p, v, store) {
-  if (!p.report || !v.completePeriod) return {};
+  if ((!p.report && !p.garment) || !v.completePeriod) return {};
   const label = v.periodLabel.trim();
   if (!label || !v.trialPrice || v.wasted === '') throw Error('请填写对照组、挂牌价和实际报损件数。');
   const trialPrice = PP.money(v.trialPrice),
@@ -226,7 +226,7 @@ function observedTrials(p) {
     const prices = groups.get(key),
       entry = prices.get(r.period.trialPrice) || { count: 0, sum: 0, missing: false };
     entry.count++;
-    if (r.unitCost == null) entry.missing = true;
+    if (r.unitCost == null || r.cost == null) entry.missing = true;
     else entry.sum += r.net - r.cost - r.period.wasted * r.unitCost;
     prices.set(r.period.trialPrice, entry);
   }

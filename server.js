@@ -3,6 +3,7 @@ const http = require('http');
 const path = require('path');
 const fs = require('fs');
 const { execFile } = require('child_process');
+const Garment = require('./web/garment');
 const port = Number(process.env.PRICEPILOT_PORT || 8320);
 const base = `http://127.0.0.1:${port}`;
 const directory = process.env.PRICEPILOT_DATA_DIR || path.join(__dirname, 'private', 'workbench');
@@ -13,6 +14,8 @@ const routes = {
   '/app.js': 'web/app.js',
   '/ai-ui.js': 'web/ai-ui.js',
   '/report-ui.js': 'web/report-ui.js',
+  '/garment.js': 'web/garment.js',
+  '/garment-ui.js': 'web/garment-ui.js',
   '/model.js': 'web/model.js',
   '/style.css': 'web/style.css',
 };
@@ -67,6 +70,17 @@ const server = http.createServer(async (req, res) => {
       } catch (err) {
         return send(400, { error: err.message });
       }
+    }
+    if (req.method === 'GET' && req.url.startsWith('/api/garment-export?')) {
+      const params = new URL(req.url, base).searchParams;
+      const state = readState();
+      if (params.get('revision') !== String(state.rev)) return send(409, { error: '账本刚有更改。请刷新后重新导出。' });
+      const product = state.data?.products.find(p => p.id === params.get('product'));
+      if (!product?.garment) return send(404, { error: '找不到这份服装档案。' });
+      const filename = 'PricePilot-' + product.name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_') + '.json';
+      const data = JSON.stringify(Garment.exportData(product, new Date().toISOString()), null, 2);
+      res.setHeader('Content-Disposition', "attachment; filename=PricePilot.json; filename*=UTF-8''" + encodeURIComponent(filename).replace(/'/g,'%27'));
+      return send(200, data);
     }
     if (req.url === '/api/workspace') {
       if (req.method === 'GET') return send(200, readState());

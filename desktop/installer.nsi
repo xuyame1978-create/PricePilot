@@ -48,6 +48,8 @@ FunctionEnd
   !insertmacro ${action} "web" "${ROOT}\web" "index.html"
   !insertmacro ${action} "web" "${ROOT}\web" "style.css"
   !insertmacro ${action} "web" "${ROOT}\web" "app.js"
+  !insertmacro ${action} "web" "${ROOT}\web" "garment.js"
+  !insertmacro ${action} "web" "${ROOT}\web" "garment-ui.js"
   !insertmacro ${action} "web" "${ROOT}\web" "model.js"
   !insertmacro ${action} "web" "${ROOT}\web" "ai-ui.js"
   !insertmacro ${action} "web" "${ROOT}\web" "report-ui.js"
