@@ -2,13 +2,11 @@
 // First isolate the original price clauses. Models may label evidence, but may
 // never supply the amount, denominator or calculated price.
 const piece = '(?:个|只|件|枚|块|条|杯|份|片|支|瓶|碗|袋|盒|本|双|副|台|套|包|箱|根|把|顶|张|盘|卷|罐|对)';
-const weight = '(?:公斤|千克|斤|克|kg|g)';
+const { measurement, measureUnits } = require('./web/model');
+const measuredUnit = '(?:' + measureUnits + ')(?![a-z])';
 const number = '(\\d+(?:\\.\\d{1,2})?)';
 const price = number + '\\s*元';
 const div = '(?:\\s*(?:[/／]|每|一|1)\\s*)';
-function measure(unit) {
-  return { 公斤: 1000, 千克: 1000, kg: 1000, 斤: 500, 克: 1, g: 1 }[unit.toLowerCase()];
-}
 function money(s) {
   return Math.round(Number(s) * 100);
 }
@@ -32,7 +30,7 @@ function quotedUnit(s, unit) {
 }
 function classify(clause, context) {
   const s = clause.normalize('NFKC').replace(/\s+/g, ' ');
-  if (/半(?:斤|公斤|千克)|每(?:两|三|四|五|六|七|八|九|十)(?:个|只|件|斤|公斤)/.test(s))
+  if (/半(?:斤|公斤|千克|升|公升)|每(?:两|三|四|五|六|七|八|九|十)(?:个|只|件|斤|公斤|毫升|升)/.test(s))
     return { kind: 'other', label: '计价数量待确认' };
   if (/(?:[-−负]\s*\d|\d+\.\d{3,}\s*元)/.test(s)) return { kind: 'other', label: '金额待核对' };
   if ((s.match(/\d+(?:\.\d+)?\s*元/g) || []).length > 1)
@@ -68,11 +66,17 @@ function classify(clause, context) {
   );
   if (m && +m[1] > 1)
     return { kind: 'pack', label: '整份报价', cents: money(m[3]), quantity: +m[1], unit: m[2] };
-  const w = quotedUnit(s, weight);
-  if (w && w.quantity > 0)
-    return { ...w, kind: 'weight', label: '称重报价', grams: w.quantity * measure(w.unit) };
+  const rate = quotedUnit(s, measuredUnit);
+  if (rate && rate.quantity > 0) {
+    const size = measurement(rate.quantity, rate.unit);
+    return size.kind === 'volume' ? { ...rate, kind: 'volume', label: '按容量报价', milliliters: size.amount } :
+      { ...rate, kind: 'weight', label: '称重报价', grams: size.amount };
+  }
   const p = quotedUnit(s, piece);
   if (p && p.quantity === 1) return { ...p, kind: 'piece', label: '按件报价' };
+  const labelled = /(?:在售价|零售价|售价|标价)\s*[:：为是]?\s*[¥￥]?\s*(\d+(?:\.\d{1,2})?)\s*元$/.exec(s);
+  if (labelled && new RegExp('\\d\\s*' + measuredUnit, 'i').test(context.normalize('NFKC')))
+    return { kind: 'piece', unit: '份', cents: money(labelled[1]), label: '规格零售报价' };
   return { kind: 'other', label: '计价单位待确认' };
 }
 function breadNames(text) {
@@ -135,7 +139,7 @@ function applyLabels(rows, labels, text) {
     const product = r.product && !named.includes(r.product) ? r.product : named;
     const area = grounded(a.area, text);
     const date = grounded(a.date, text);
-    if (a.exclude === true && ['piece', 'weight'].includes(r.kind))
+    if (a.exclude === true && ['piece', 'weight', 'volume'].includes(r.kind))
       return {
         ...r,
         product: product || r.product,

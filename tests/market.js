@@ -68,6 +68,22 @@ for (const [name, body] of [
 ]) assert.equal(weighed(name, body).rows.length, 0, name + body);
 const rate = weighed('本地门店走访', '沟帮子烧鸡每公斤售价48元。').rows[0];
 assert.deepEqual([rate.kind, rate.cents, rate.grams], ['weight', 4800, 1000]);
+const tea = '柠檬茶 700毫升';
+for (const serving of ['700毫升', '700 mL', '０．７Ｌ', '0.7升', '0.7公升'])
+  assert.equal(productSpec('柠檬茶', serving).query, tea);
+assert.equal(productSpec('柠檬茶，然后容量是0.7升').query, tea);
+assert.throws(() => productSpec(tea, '700克'), /规格不同/);
+assert.throws(() => productSpec('柠檬茶', '0毫升'), /大于零/);
+assert.throws(() => productSpec('柠檬茶', '700ml×2'), /单份/);
+const drink = weighed('商家菜单 · 柠檬茶', '容量：0.7L\n售价：14元/杯', tea);
+assert.deepEqual(drink.rows.map(r => [r.cents, r.unit]), [[1400, '700毫升']]);
+for (const title of ['柠檬茶 700g', '柠檬茶 500mL', '柠檬茶 700ml×2', '柠檬茶 700毫升 双杯装',
+  '柠檬茶 700ml / 1L', '柠檬茶 约700毫升']) {
+  assert.equal(weighed(title, '售价：14元/杯', tea).rows.length, 0, title);
+}
+assert.equal(weighed('柠檬茶 700ml', '容量：500ml\n售价：14元', tea).rows.length, 0);
+assert.equal(weighed('柠檬茶 500ml', '柠檬茶每升售价20元', tea).rows.length, 0);
+assert.equal(weighed('柠檬茶 0.7L', '零售价：2元/100ml', tea).rows[0].milliliters, 100);
 console.log(
   'Passed quote parsing, source binding, deduplication, incompatible units, foreign currencies and empty results.',
 );

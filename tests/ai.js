@@ -66,6 +66,9 @@ async function testMarketDecisions() {
   const bySize = await reviewMarket('苹果干 500g', null, search);
   assert.deepEqual(searches, [undefined, 'weight']);
   assert.equal(bySize.rows.length, 1);
+  searches.length = 0;
+  await reviewMarket('柠檬茶 0.7L', null, search);
+  assert.deepEqual(searches, [undefined, 'volume']);
 }
 Promise.all([testConnection(), testMarketDecisions()]).then(() => console.log('Passed model connection, credential handling and quote review tests.')).catch(err => {
   console.error(err.message);

@@ -1,13 +1,15 @@
 'use strict';
-const blankArticle = () => ({ product: '', weight: '', text: '', source: '', url: '', productId: null });
+const blankArticle = () => ({ product: '', serving: '', numericUnit: '克', text: '', source: '', url: '', productId: null });
+const bareSize = value => /^\d+(?:\.\d+)?$/.test(String(value).normalize('NFKC').trim());
 let articleDraft = blankArticle(),
   analysis = null,
-  articleGrams = '',
+  articleAmount = '',
   articleCost = '';
 function articleInput() {
   return `<section class="article-sheet intake"><h1>你卖的是什么产品？</h1><form id="article-form">
     ${field('产品名称', 'product', articleDraft.product, { placeholder: '填写本店产品名称' })}
-    ${field('单份重量（选填）', 'weight', articleDraft.weight, { optional: true, placeholder: '例如 500克，也可以直接写在品名里' })}
+    ${field('单份规格（容量或重量，选填）', 'serving', articleDraft.serving, { optional: true, placeholder: '例如 700毫升、0.7L 或 500克' })}
+    <div id="size-unit" ${bareSize(articleDraft.serving) ? '' : 'hidden'}><label class="field"><span>单份规格的单位</span><select name="numericUnit">${['克','毫升','升','公斤','斤'].map(unit => `<option ${unit === articleDraft.numericUnit ? 'selected' : ''}>${unit}</option>`).join('')}</select></label></div>
     <button class="primary">推荐一个试卖价</button>
     <p class="footnote">按产品名称搜索公开网页。已启用的模型会核对品名和公开报价摘录，必要时再查一次。</p>
     <details class="manual-source" ${articleDraft.text || articleDraft.source || articleDraft.url ? 'open' : ''}><summary>使用我自己的报价资料</summary>
@@ -43,10 +45,10 @@ function articlePage() {
     ? (analysis.sources || []).filter((s) => !analysis.rows.some((row) => row.url === s.url))
     : [];
   return `<section class="article-sheet"><div class="row"><a href="#home">返回首页</a>${button('article-edit', '修改产品或资料', 'secondary')}</div>
-    ${r ? `<div id="article-answer" aria-live="polite">${articleAnswer(r)}</div>` : `<h1>暂缺同款的零售报价</h1><p>${analysis.spec.grams === null ? '请补充款式或规格后再查，也可以粘贴同款零售报价。' : esc(analysis.spec.query) + ' 的单份在售价或称重单价暂未核实。可查看下方来源，或补充品牌、口味后再查。'}</p>`}
+    ${r ? `<div id="article-answer" aria-live="polite">${articleAnswer(r)}</div>` : `<h1>暂缺同款的零售报价</h1><p>${!analysis.spec.size ? '请补充款式或规格后再查，也可以粘贴同款零售报价。' : esc(analysis.spec.query) + ' 的同规格单份报价或可换算的单价暂未核实。可查看下方来源，或补充品牌、口味后再查。'}</p>`}
     ${
       r
-        ? `<form id="article-use">${r.kind === 'weight' && analysis.spec.grams === null ? amountField('你家的一个有多少克？', 'grams', articleGrams, { min: 0.01, max: 1000000 }) : ''}
+        ? `<form id="article-use">${PP.rateSize(r) && !analysis.spec.size ? amountField('本店每份有多少' + PP.rateSize(r).unit + '？', 'amount', articleAmount, { min: 0.01, max: 1000000 }) : ''}
       ${analysis.recommendation.confirm ? `<p>请核对这条参考报价的款式和销售单位：${esc(r.source || r.product || articleDraft.product)} · ${esc(r.quote)}</p>` : ''}
       <button class="primary">${analysis.recommendation.confirm ? '确认规格并采用此价' : '采用这个价格'}</button>${errLine}
       <details class="optional-cost" ${articleCost ? 'open' : ''}><summary>核算单件贡献（选填）</summary>${amountField('每件变动成本（元）', 'cost', articleCost, { optional: true })}<p class="article-margin" aria-live="polite">${articleMargin(r)}</p></details></form>`
@@ -65,25 +67,21 @@ function sourceHTML(ref) {
     ? `${label} · <a href="${esc(ref.url)}" target="_blank" rel="noopener noreferrer">来源链接</a>`
     : label;
 }
-function referencePrice(r, grams) {
-  if (r.kind === 'piece') return r.cents;
-  const g = Number(grams);
-  if (!/^\d+(?:\.\d{1,2})?$/.test(String(grams)) || g <= 0 || g > 1000000) return null;
-  const cents = Math.round((r.cents * g) / r.grams);
-  return cents > 0 && cents <= 100000000 ? cents : null;
+function servingLabel(row, amount) {
+  const rate = PP.rateSize(row);
+  return rate ? amount + rate.unit : row.unit;
 }
 function articleAnswer(r) {
-  const target = referencePrice(r, articleGrams),
-    unit = r.kind === 'weight' ? (analysis.spec.grams ? analysis.spec.grams + '克' : '个') : r.unit;
-  return `<div class="article-price"><span>${target === null ? '参考称重价' : analysis.recommendation.confirm ? '推荐试卖价 · 规格待核对' : '推荐试卖价'}</span><h1>${target === null ? `${compact(r.cents)} 元 / ${r.grams} 克` : `${compact(target)} 元 / ${esc(unit)}`}</h1>
+  const target = PP.referencePrice(r, articleAmount), rate = PP.rateSize(r);
+  return `<div class="article-price"><span>${target === null ? '参考单价' : analysis.recommendation.confirm ? '推荐试卖价 · 规格待核对' : '推荐试卖价'}</span><h1>${target === null ? `${compact(r.cents)} 元 / ${rate.amount}${rate.unit}` : `${compact(target)} 元 / ${esc(servingLabel(r, articleAmount))}`}</h1>
     <p>${esc(articleDraft.product)}</p>
-    ${r.kind === 'weight' && target !== null ? `<p>换算：${compact(r.cents)} 元 × ${esc(articleGrams)} 克 ÷ ${r.grams} 克，四舍五入到分。</p>` : ''}</div>
+    ${rate && target !== null ? `<p>换算：${compact(r.cents)} 元 × ${esc(articleAmount)}${rate.unit} ÷ ${rate.amount}${rate.unit}，四舍五入到分。</p>` : ''}</div>
     <p class="conditions">${esc(analysis.recommendation.reason)} ${sourceHTML(analysis.online ? r : articleDraft)} · ${esc(articleDate(r))}</p>`;
 }
 function articleMargin(r) {
   if (articleCost.trim() === '') return '本店成本待补，可先保存试卖价。';
-  const cents = referencePrice(r, articleGrams);
-  if (cents === null) return '补充重量后可计算单件贡献。';
+  const cents = PP.referencePrice(r, articleAmount);
+  if (cents === null) return '补充单份规格后可计算单件贡献。';
   try {
     const margin = cents - PP.money(articleCost);
     return margin <= 0
@@ -99,10 +97,10 @@ async function analyzeArticle(form, v) {
     text = manual ? v.text.trim() : '';
   if (text && v.url && !/^https?:\/\//i.test(v.url)) throw Error('来源链接须以 http 或 https 开头。');
   if (!product) throw Error('请填写产品名称。');
-  const online = !text, weight = (v.weight || '').trim();
-  const spec = PP.productSpec(product, weight);
+  const online = !text, serving = (v.serving || '').trim(), numericUnit = v.numericUnit || '克';
+  const spec = PP.productSpec(product, bareSize(serving) ? serving + numericUnit : serving);
   const existing = db.products.find(p => p.id === articleDraft.productId && p.name === product);
-  articleDraft = { product, weight, text, source: text ? v.source.trim() : '', url: text ? v.url.trim() : '', productId: existing?.id || null };
+  articleDraft = { product, serving, numericUnit, text, source: text ? v.source.trim() : '', url: text ? v.url.trim() : '', productId: existing?.id || null };
   const submit = form.querySelector('button.primary');
   form.inert = true;
   submit.disabled = true;
@@ -125,7 +123,7 @@ async function analyzeArticle(form, v) {
     if (!form.isConnected) return;
     analysis = { ...result, spec };
     articleCost = existing?.cost == null ? '' : cash(existing.cost);
-    articleGrams = spec.grams === null ? '' : String(spec.grams);
+    articleAmount = spec.size ? String(spec.size.amount) : '';
     analysis.recommendation = PP.recommendQuote(result, spec.query);
     go('report');
   } finally {
@@ -136,8 +134,10 @@ async function analyzeArticle(form, v) {
 }
 function reportReference(p) {
   const ref = p.report;
+  const measure = ref.milliliters ? { amount: ref.milliliters, per: ref.rateMilliliters, unit: '毫升' } :
+    ref.grams ? { amount: ref.grams, per: ref.rateGrams, unit: '克' } : null;
   return `<section class="panel"><h3>报价依据</h3><p>${esc(ref.product)} · ${fullPrice(ref.price)} / ${esc(ref.unit)}</p><blockquote>${esc(ref.quote)}</blockquote>
-    <p>${sourceHTML(ref)} · ${esc(ref.date)} · ${esc(ref.area || '商圈待核实')}</p>${ref.retailConfirmed ? '<p>店主已核对这条报价的零售口径。</p>' : ''}${ref.grams ? `<p>本店单件 ${ref.grams} 克，按 ${compact(ref.rate)} 元 / ${ref.rateGrams} 克换算。</p>` : ''}${ref.text ? `<details><summary>查看保存的报道原文</summary><p class="original-article">${esc(ref.text)}</p></details>` : ''}</section>`;
+    <p>${sourceHTML(ref)} · ${esc(ref.date)} · ${esc(ref.area || '商圈待核实')}</p>${ref.retailConfirmed ? '<p>店主已核对这条报价的零售口径。</p>' : ''}${measure ? `<p>本店单份 ${esc(measure.amount)}${measure.unit}，按 ${compact(ref.rate)} 元 / ${esc(measure.per)}${measure.unit}换算。</p>` : ''}${ref.text ? `<details><summary>查看保存的报道原文</summary><p class="original-article">${esc(ref.text)}</p></details>` : ''}</section>`;
 }
 function singlePricePage(p) {
   return `<div class="article-sheet"><h1>${esc(p.name)}</h1><div class="article-price"><span>已采用的试卖价</span><h2>${compact(p.report.price)} 元 / ${esc(p.report.unit)}</h2>
@@ -146,10 +146,10 @@ function singlePricePage(p) {
 }
 async function useArticle(v) {
   const r = analysis.rows[analysis.recommendation?.index],
-    grams = analysis.spec.grams ?? v.grams,
-    price = referencePrice(r, grams),
+    amount = analysis.spec.size?.amount ?? v.amount,
+    price = PP.referencePrice(r, amount),
     name = analysis.spec.query;
-  if (price === null) throw Error('请核对重量，换算后的单件售价须在 0.01 至 100 万元之间。');
+  if (price === null) throw Error('请核对单份规格，换算后的单件售价须在 0.01 至 100 万元之间。');
   if (!name) throw Error('请填写本店商品名称。');
   const cost = v.cost.trim() === '' ? null : PP.money(v.cost);
   const ref = {
@@ -163,8 +163,9 @@ async function useArticle(v) {
     context: r.context,
     product: r.product || name,
     price,
-    unit: r.kind === 'weight' ? (analysis.spec.grams ? analysis.spec.grams + '克' : '个') : r.unit,
-    grams: r.kind === 'weight' ? Number(grams) : null,
+    unit: servingLabel(r, amount),
+    grams: r.kind === 'weight' ? Number(amount) : null,
+    ...(r.kind === 'volume' ? { milliliters: Number(amount), rateMilliliters: r.milliliters } : {}),
     rate: r.cents,
     rateGrams: r.grams || null,
     method: analysis.method,
@@ -193,7 +194,7 @@ async function useArticle(v) {
 }
 function refreshArticleInputs(form) {
   articleCost = form.cost.value;
-  articleGrams = form.grams?.value || (analysis.spec.grams ? String(analysis.spec.grams) : '');
+  articleAmount = form.elements.amount?.value ?? String(analysis.spec.size?.amount ?? '');
   const r = analysis.rows[analysis.recommendation?.index];
   $('#article-answer').innerHTML = articleAnswer(r);
   form.querySelector('.article-margin').textContent = articleMargin(r);

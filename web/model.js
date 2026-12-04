@@ -24,25 +24,49 @@ const PP = (() => {
   }
   const cash = (cents) => (cents / 100).toFixed(2);
   const compact = (cents) => cash(cents).replace(/\.00$/, '');
-  function gramsOf(amount, unit) {
-    const factor = { g: 1, 克: 1, kg: 1000, 公斤: 1000, 千克: 1000, 斤: 500 }[unit.toLowerCase()];
-    return Math.round(Number(amount) * factor * 100) / 100;
+  const measureUnits = '公斤|千克|毫升|公升|克|斤|升|kg|ml|g|l';
+  function measurement(amount, unit) {
+    const key = unit.toLowerCase();
+    const factor = { g: 1, 克: 1, kg: 1000, 公斤: 1000, 千克: 1000, 斤: 500,
+      ml: 1, 毫升: 1, l: 1000, 升: 1000, 公升: 1000 }[key];
+    const volume = ['ml', '毫升', 'l', '升', '公升'].includes(key);
+    return { kind: volume ? 'volume' : 'weight', unit: volume ? '毫升' : '克',
+      amount: Math.round(Number(amount) * factor * 100) / 100 };
   }
-  function productSpec(value, weight = '') {
+  function gramsOf(amount, unit) {
+    const size = measurement(amount, unit);
+    return size.kind === 'weight' ? size.amount : NaN;
+  }
+  const embeddedSize = new RegExp('[\\s,;(]*(?:(?:然后)?(?:单份重量|单份容量|净含量|净重|规格|重量|容量|体积)\\s*(?:为|是|:)?\\s*)?(\\d+(?:\\.\\d+)?)\\s*(' + measureUnits + ')\\s*(?:装|/(?:杯|瓶|罐|袋|份))?\\)?$', 'i');
+  const explicitSize = new RegExp('^(\\d+(?:\\.\\d+)?)\\s*(' + measureUnits + ')?$', 'i');
+  function productSpec(value, serving = '') {
     const input = String(value || '').normalize('NFKC').trim();
-    const match = /[\s,;(]*(?:(?:然后)?(?:单份重量|净含量|净重|规格|重量)\s*(?:为|是|:)?\s*)?(\d+(?:\.\d+)?)\s*(公斤|千克|克|斤|kg|g)\s*(?:装|\/袋|\/份)?\)?$/i.exec(input);
-    const extra = String(weight).normalize('NFKC').trim();
-    const explicit = /^(\d+(?:\.\d+)?)\s*(公斤|千克|克|斤|kg|g)?$/i.exec(extra);
-    if (extra && !explicit) throw Error('请填写单份重量，例如 500克、500g 或 0.5公斤。');
-    const embedded = match ? gramsOf(match[1], match[2]) : null;
-    const grams = explicit ? gramsOf(explicit[1], explicit[2] || '克') : embedded;
-    if (grams !== null && (grams <= 0 || grams > 1000000)) throw Error('单份重量须大于零且不超过 1000 公斤。');
-    if (embedded !== null && embedded !== grams) throw Error('品名和规格栏里的重量不同，请核对单份重量。');
+    const match = embeddedSize.exec(input);
+    const extra = String(serving).normalize('NFKC').trim();
+    const explicit = explicitSize.exec(extra);
+    if (extra && !explicit) throw Error('请填写单份容量或重量，例如 700毫升、0.7L 或 500克。');
+    const embedded = match ? measurement(match[1], match[2]) : null;
+    const size = explicit ? measurement(explicit[1], explicit[2] || embedded?.unit || '克') : embedded;
+    if (size && (size.amount <= 0 || size.amount > 1000000)) throw Error('单份规格须大于零且不超过 100 万' + size.unit + '。');
+    if (embedded && (embedded.unit !== size.unit || embedded.amount !== size.amount))
+      throw Error('品名和规格栏里的规格不同，请核对数值和单位。');
     const name = (match ? input.slice(0, match.index) : input).trim();
     if (!name) throw Error('请填写产品名称。');
-    const query = grams === null ? name : name + ' ' + grams + '克';
+    const query = size ? name + ' ' + size.amount + size.unit : name;
     if (query.length > 120) throw Error('产品名称和规格合计最多 120 字。');
-    return { name, grams, query };
+    return { name, size, grams: size?.kind === 'weight' ? size.amount : null, query };
+  }
+  function rateSize(row) {
+    if (row.kind === 'weight') return { amount: row.grams, unit: '克' };
+    if (row.kind === 'volume') return { amount: row.milliliters, unit: '毫升' };
+    return null;
+  }
+  function referencePrice(row, amount) {
+    if (row.kind === 'piece') return row.cents;
+    const rate = rateSize(row);
+    if (!rate || !(rate.amount > 0) || !/^\d+(?:\.\d{1,2})?$/.test(String(amount)) || +amount <= 0 || +amount > 1000000) return null;
+    const cents = Math.round(row.cents * Number(amount) / rate.amount);
+    return cents > 0 && cents <= 100000000 ? cents : null;
   }
   function productMatch(row, product) {
     const normalize = (text) =>
@@ -67,8 +91,9 @@ const PP = (() => {
     return 'different';
   }
   function usableQuote(r) {
+    const rate = rateSize(r);
     return (
-      (r.kind === 'piece' || (r.kind === 'weight' && Number.isFinite(r.grams) && r.grams > 0)) &&
+      (r.kind === 'piece' || (rate && Number.isFinite(rate.amount) && rate.amount > 0)) &&
       Number.isSafeInteger(r.cents) &&
       r.cents > 0 &&
       r.cents <= 100000000
@@ -96,7 +121,8 @@ const PP = (() => {
     if (!result.online && first.r.kind === 'piece') {
       const spec = r => JSON.stringify([
         r.unit, r.area || '', r.date || '',
-        r.quote.match(/\d+(?:\.\d+)?\s*(?:公斤|千克|毫升|克|kg|ml|g)/gi) || [],
+        (r.quote.normalize('NFKC').match(new RegExp('\\d+(?:\\.\\d+)?\\s*(?:' + measureUnits + ')(?![a-z])', 'gi')) || [])
+          .map(token => { const m = explicitSize.exec(token); return measurement(m[1], m[2]); }),
       ]);
       const group = exact.filter(o => o.r.kind === 'piece' && spec(o.r) === spec(first.r));
       const byPrice = [...new Map(group.map(o => [o.r.cents, o])).values()].sort((a, b) => a.r.cents - b.r.cents);
@@ -106,7 +132,8 @@ const PP = (() => {
         reason: '采用同品、同计价口径的中间一档原文报价，偶数档取较低一档。',
       };
     }
-    return { index: first.i, confirm, reason: first.r.kind === 'piece' ? '采用与品名匹配、销售单位明确的一条零售报价。' : '按原文称重报价换算本店单件价格。' };
+    return { index: first.i, confirm, reason: first.r.kind === 'piece' ? '采用与品名匹配、销售单位明确的一条零售报价。' :
+      first.r.kind === 'volume' ? '按原文的容量单价换算本店单份价格。' : '按原文称重报价换算本店单件价格。' };
   }
   function trial(p) {
     const unit = p.prices.map((price) => price - p.cost);
@@ -211,6 +238,7 @@ const PP = (() => {
     });
     return [...result.values()];
   }
-  return { money, quantity, dateCheck, cash, compact, productSpec, gramsOf, productMatch, recommendQuote, trial, salesCsv };
+  return { money, quantity, dateCheck, cash, compact, productSpec, gramsOf, measureUnits, measurement,
+    rateSize, referencePrice, productMatch, recommendQuote, trial, salesCsv };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = PP;

@@ -89,7 +89,7 @@ module.exports = function createService({ request, cloud, read, write, secretAct
       const target = typeof input.product === 'string' ? input.product.trim().slice(0, 120) : '';
       const spec = target ? productSpec(target) : null;
       const rows = readReport(input.text, spec?.name || '');
-      const forProduct = items => spec?.grams != null ? scopedRows(items, spec) : items;
+      const forProduct = items => spec?.size ? scopedRows(items, spec) : items;
       if (!rows.length || !ready)
         return { rows: forProduct(rows), method: '本机报价规则' };
       try {

@@ -76,3 +76,20 @@ assert.equal(recommendQuote({ rows: [rates[4]] }, product), null);
 assert.equal(recommendQuote({ rows: [rates[0]] }, '帆布笔袋'), null);
 assert.equal(recommendQuote({ rows: [{ ...rates[0], kind: 'weight', grams: 0 }] }, product), null);
 console.log('通过多条报价只推荐一个价、模型选择、规格确认及缺少可靠报价校验。');
+const { productSpec, referencePrice } = require('../web/model');
+const { scopedRows } = require('../package-quotes');
+const spec = productSpec('柠檬茶', '700ml');
+const forTea = text => scopedRows(readReport(text, spec.name), spec);
+for (const text of ['柠檬茶每升售价20元。', '柠檬茶 2元/100mL。', '柠檬茶每0.1升2元。']) {
+  const rows = forTea(text);
+  assert.equal(rows.length, 1, text);
+  assert.equal(rows[0].kind, 'volume');
+  assert.equal(referencePrice(rows[0], spec.size.amount), 1400);
+  assert.equal(recommendQuote({ rows }, spec.query).index, 0);
+}
+assert.equal(referencePrice(forTea('柠檬茶每升售价19.99元。')[0], 700), 1399);
+assert.equal(forTea('柠檬茶0.7L，售价14元。')[0].unit, '700毫升');
+for (const text of ['柠檬茶每斤20元。', '柠檬茶500毫升每杯8元。', '柠檬茶700克每杯8元。',
+  '柠檬茶500ml装，每升20元。', '柠檬茶700毫升两杯装，每份20元。', '柠檬茶每100mL优惠价2元。'])
+  assert.deepEqual(forTea(text), [], text);
+assert.equal(forTea('柠檬茶700ml每杯14元，500ml每杯8元。').length, 1);

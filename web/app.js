@@ -419,6 +419,7 @@ document.addEventListener('input', (e) => {
   if (e.target.closest('#article-use')) refreshArticleInputs(e.target.form);
   if (e.target.closest('#article-form')) {
     Object.assign(articleDraft, Object.fromEntries(new FormData(e.target.form)));
+    if (e.target.name === 'serving') $('#size-unit').hidden = !bareSize(e.target.value);
   }
   if (e.target.id === 'qty') {
     try {
