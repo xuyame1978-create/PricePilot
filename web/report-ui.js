@@ -9,7 +9,7 @@ function articleInput() {
   return `<section class="article-sheet intake"><h1>你卖的是什么产品？</h1><form id="article-form">
     ${field('产品名称', 'product', articleDraft.product, { placeholder: '填写本店产品名称' })}
     <button class="primary">${articleDraft.text.trim() ? '分析我的报价' : '自动查找报价'}</button>
-    <p class="footnote">使用 Exa 搜索公开网页，仅发送产品名称。</p>
+    <p class="footnote">按产品名称搜索公开网页。已启用的模型会核对品名和公开报价摘录，必要时再查一次。</p>
     <details class="manual-source" ${articleDraft.text || articleDraft.source || articleDraft.url ? 'open' : ''}><summary>使用我自己的报价资料</summary>
     <label class="field"><span>媒体报道或市场报价</span><textarea name="text" maxlength="12000" rows="4" placeholder="粘贴含产品、售价和计价单位的原文">${esc(articleDraft.text)}</textarea></label>
     ${field('媒体或商家名称', 'source', articleDraft.source, { optional: true })}<label class="field"><span>原文链接（选填）</span><input name="url" type="text" inputmode="url" maxlength="1500" value="${esc(articleDraft.url)}"></label>
@@ -56,6 +56,9 @@ function articlePage() {
     ? (analysis.sources || []).filter((s) => !analysis.rows.some((row) => row.url === s.url))
     : [];
   return `<section class="article-sheet"><div class="row"><a href="#home">返回首页</a>${button('article-edit', '修改产品或资料', 'secondary')}</div>
+    <p class="footnote">${esc(analysis.method)}${analysis.decision ? ' · ' + analysis.decision.steps.map(esc).join('，') : ''}</p>
+    ${analysis.reviewError ? `<p role="alert">核对未完成：${esc(analysis.reviewError)} ${button('model-settings', '检查模型接入', 'secondary')}</p>` : ''}
+    ${online && !analysis.decision && !analysis.reviewError ? button('model-settings', '接入模型辅助核对', 'secondary') : ''}
     ${r ? `<div id="article-answer" aria-live="polite">${articleAnswer(r)}</div>` : `<h1>${choices.length ? '哪条报价适合你的产品？' : '还缺这款产品的零售报价'}</h1><p>${choices.length ? '请核对品名、规格和地区。确认是同款的公开零售价后，选中对应原句继续。' : online ? '没有查到能同时核对品名、人民币零售价和规格的原文。可修改产品名后再查，或使用自己的报价资料。' : '请补充同款产品按件或按重量的人民币零售报价。'}</p>`}
     ${choices.length > 1 || (choices.length && !r) ? `<label class="field"><span>参考报价</span><select id="article-choice"><option value="">请选择商品与报价</option>${choices.map(({ r: q, i }) => `<option value="${i}" ${selectedQuote === i ? 'selected' : ''}>${q.needsConfirmation ? '需确认零售口径 · ' : ''}${esc(q.product || '品名待确认')} · ${esc(online ? q.source : q.area || '地点见原文')} · ${esc(q.quote)}</option>`).join('')}</select></label>` : ''}
     ${
@@ -118,7 +121,7 @@ async function analyzeArticle(form, v) {
   form.inert = true;
   submit.disabled = true;
   form.querySelector('.article-progress').textContent = online
-    ? '正在联网查找价格、计价单位和出处…'
+    ? '正在检索公开报价；已启用的模型会继续核对来源和规格…'
     : '正在核对原文报价…';
   try {
     if (!online && !sessionStorage.getItem('local-pricing')) {
@@ -143,7 +146,9 @@ async function analyzeArticle(form, v) {
         choices.find((o) => !o.r.needsConfirmation && o.r.kind === 'piece') ||
         choices.find((o) => !o.r.needsConfirmation) ||
         choices[0];
-      selectedQuote = pick?.i ?? null;
+      selectedQuote = analysis.decision
+        ? choices.find(o => o.i === analysis.decision.index)?.i ?? null
+        : pick?.i ?? null;
       analysis.selection = '参考检索到的网页报价，当前标价和销售规格可打开出处核对。';
       go('report');
       return;
