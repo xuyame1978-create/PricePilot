@@ -38,6 +38,7 @@ FunctionEnd
   !insertmacro ${action} "" "${ROOT}" "server.js"
   !insertmacro ${action} "" "${ROOT}" "ai.js"
   !insertmacro ${action} "" "${ROOT}" "report.js"
+  !insertmacro ${action} "" "${ROOT}" "market.js"
   !insertmacro ${action} "web" "${ROOT}\web" "index.html"
   !insertmacro ${action} "web" "${ROOT}\web" "style.css"
   !insertmacro ${action} "web" "${ROOT}\web" "app.js"

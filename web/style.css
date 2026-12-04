@@ -300,6 +300,18 @@ nav a[aria-current]:after {
 .article-sheet details > .field {
   margin: 12px 0;
 }
+.intake .manual-source {
+  margin-top: 20px;
+}
+.article-evidence a,
+.conditions a,
+.plan-summary a {
+  overflow-wrap: anywhere;
+}
+.quote-confirm {
+  display: block;
+  margin: 14px 0;
+}
 .article-price {
   background: var(--green);
   color: white;

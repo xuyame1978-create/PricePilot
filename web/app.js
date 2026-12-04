@@ -186,7 +186,7 @@ function review(p) {
           .reverse()
           .map((s, reversedIndex) => {
             if (s.kind === 'report')
-              return `<p>据报道试卖 ${fullPrice(s.price)} · 保存时单件成本 ${fullPrice(s.cost)} <button data-act="delete-plan" data-index="${p.plans.length - 1 - reversedIndex}">删除此试算</button></p>`;
+              return `<p>参考报价试卖 ${fullPrice(s.price)} · 保存时单件成本 ${fullPrice(s.cost)} <button data-act="delete-plan" data-index="${p.plans.length - 1 - reversedIndex}">删除此试算</button></p>`;
             const c = PP.trial(s);
             return `<p>${esc(new Date(s.at).toLocaleDateString('zh-CN'))} · 试卖 ¥${compact(s.price)} · 假设 ¥${compact(s.prices[s.base])} 售 ${s.qty} 件，贡献 ${fullPrice(c.target)}；另一价位 ¥${compact(s.prices[1 - s.base])} ${c.needed === null ? '无法达到目标' : `至少 ${c.needed} 件，贡献 ${fullPrice(c.total)}`}。<button data-act="delete-plan" data-index="${p.plans.length - 1 - reversedIndex}">删除此试算</button></p>`;
           })
@@ -425,10 +425,18 @@ document.addEventListener('click', (e) => {
   const action = el.id === 'settings' ? 'settings' : el.dataset.act;
   if (action) act(action, el).catch(issue);
 });
+document.addEventListener(
+  'toggle',
+  (e) => {
+    if (e.target.matches('.manual-source')) refreshSearchButton(e.target.closest('form'));
+  },
+  true,
+);
 document.addEventListener('input', (e) => {
   if (e.target.closest('#article-use')) refreshArticleInputs(e.target.form);
   if (e.target.closest('#article-form')) {
     articleDraft = Object.fromEntries(new FormData(e.target.form));
+    refreshSearchButton(e.target.form);
   }
   if (e.target.id === 'qty') {
     try {
@@ -455,7 +463,7 @@ document.addEventListener('change', async (e) => {
     }
     if (modal.open) return;
     if (e.target.id === 'article-choice') {
-      analysis.selection = '已按你选定的原文报价换算。';
+      analysis.selection = '已采用你选定的原文报价。';
       selectedQuote = e.target.value === '' ? null : Number(e.target.value);
       articleCost = '';
       articleGrams = '';

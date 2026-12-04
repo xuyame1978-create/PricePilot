@@ -8,12 +8,19 @@ let articleDraft = blankArticle(),
 function articleInput() {
   return `<section class="article-sheet intake"><h1>你卖的是什么产品？</h1><form id="article-form">
     ${field('产品名称', 'product', articleDraft.product, { placeholder: '填写本店产品名称' })}
-    <label class="field"><span>媒体报道或市场报价</span><textarea name="text" maxlength="12000" rows="4" required placeholder="粘贴包含产品、售价和计价单位的原文">${esc(articleDraft.text)}</textarea></label>
-    <details ${articleDraft.source || articleDraft.url ? 'open' : ''}><summary>添加出处或链接（选填）</summary>
-    ${field('媒体或商家名称', 'source', articleDraft.source, { optional: true })}<label class="field"><span>原文链接</span><input name="url" type="url" maxlength="1500" value="${esc(articleDraft.url)}"></label></details>
-    <button class="primary">推荐一个试卖价</button>
-    <p class="footnote">按人民币报价计算。启用云端模型后，本次报价资料会发送至所选服务。</p>
+    <button class="primary">${articleDraft.text.trim() ? '分析我的报价' : '自动查找报价'}</button>
+    <p class="footnote">使用 Exa 搜索公开网页，仅发送产品名称。</p>
+    <details class="manual-source" ${articleDraft.text || articleDraft.source || articleDraft.url ? 'open' : ''}><summary>使用我自己的报价资料</summary>
+    <label class="field"><span>媒体报道或市场报价</span><textarea name="text" maxlength="12000" rows="4" placeholder="粘贴含产品、售价和计价单位的原文">${esc(articleDraft.text)}</textarea></label>
+    ${field('媒体或商家名称', 'source', articleDraft.source, { optional: true })}<label class="field"><span>原文链接（选填）</span><input name="url" type="text" inputmode="url" maxlength="1500" value="${esc(articleDraft.url)}"></label>
+    <p class="footnote">启用云端模型后，手动粘贴的原文会发送至所选模型。</p></details>
     <p class="article-progress" role="status"></p>${errLine}</form></section>`;
+}
+function refreshSearchButton(form) {
+  form.querySelector('button.primary').textContent =
+    form.querySelector('.manual-source').open && form.elements.text.value.trim()
+      ? '分析我的报价'
+      : '自动查找报价';
 }
 function matchingQuotes() {
   return analysis.rows
@@ -29,6 +36,12 @@ function usableQuote(r) {
   );
 }
 function articleDate(r) {
+  if (r?.observedAt)
+    return (
+      (r.published ? '原文发布于 ' + r.published : '原文发布日期未注明') +
+      ' · 检索于 ' +
+      new Date(r.observedAt).toLocaleString('zh-CN')
+    );
   const dates = [
     ...new Set(articleDraft.text.match(/\d{4}(?:年\d{1,2}月(?:\d{1,2}日)?|-\d{1,2}-\d{1,2})/g) || []),
   ];
@@ -38,22 +51,29 @@ function articlePage() {
   if (!analysis) return articleInput();
   const choices = matchingQuotes();
   const r = analysis.rows[selectedQuote];
+  const online = analysis.online;
+  const links = online
+    ? (analysis.sources || []).filter((s) => !analysis.rows.some((row) => row.url === s.url))
+    : [];
   return `<section class="article-sheet"><div class="row"><a href="#home">返回首页</a>${button('article-edit', '修改产品或资料', 'secondary')}</div>
-    ${r ? `<div id="article-answer" aria-live="polite">${articleAnswer(r)}</div>` : `<h1>${choices.length ? '哪条报价适合你的产品？' : '还缺这款产品的零售报价'}</h1><p>${choices.length ? '请核对品名、规格和地区。确认是同款的公开零售价后，选中对应原句继续。' : '请点「修改产品或资料」，补充同款产品按件或按重量的人民币零售报价。'}</p>`}
-    ${choices.length > 1 || (choices.length && !r) ? `<label class="field"><span>参考报价</span><select id="article-choice"><option value="">请选择商品与报价</option>${choices.map(({ r: q, i }) => `<option value="${i}" ${selectedQuote === i ? 'selected' : ''}>${q.needsConfirmation ? '需确认零售口径 · ' : ''}${esc(q.product || '品名待确认')} · ${esc(q.area || '地点见原文')} · ${esc(q.quote)}</option>`).join('')}</select></label>` : ''}
+    ${r ? `<div id="article-answer" aria-live="polite">${articleAnswer(r)}</div>` : `<h1>${choices.length ? '哪条报价适合你的产品？' : '还缺这款产品的零售报价'}</h1><p>${choices.length ? '请核对品名、规格和地区。确认是同款的公开零售价后，选中对应原句继续。' : online ? '没有查到能同时核对品名、人民币零售价和规格的原文。可修改产品名后再查，或使用自己的报价资料。' : '请补充同款产品按件或按重量的人民币零售报价。'}</p>`}
+    ${choices.length > 1 || (choices.length && !r) ? `<label class="field"><span>参考报价</span><select id="article-choice"><option value="">请选择商品与报价</option>${choices.map(({ r: q, i }) => `<option value="${i}" ${selectedQuote === i ? 'selected' : ''}>${q.needsConfirmation ? '需确认零售口径 · ' : ''}${esc(q.product || '品名待确认')} · ${esc(online ? q.source : q.area || '地点见原文')} · ${esc(q.quote)}</option>`).join('')}</select></label>` : ''}
     ${
       r
         ? `<form id="article-use">${r.kind === 'weight' ? amountField('你家的一个有多少克？', 'grams', articleGrams, { min: 0.01, max: 1000000 }) : ''}
       ${amountField('每件变动成本（元，可稍后补）', 'cost', articleCost, { optional: true, placeholder: '暂时未知可留空' })}
+      ${online && r.needsConfirmation ? '<label class="quote-confirm"><input type="checkbox" name="confirmRetail" required> 我已核对这条报价的款式和包装，适合按本店一份试卖。</label>' : ''}
       <p class="article-margin" aria-live="polite">${articleMargin(r)}</p>${errLine}
       <button class="primary">用这个价试卖</button></form>`
         : ''
     }
     <details class="article-evidence" open><summary>查看报价依据（${analysis.rows.length} 条）</summary>
-    <p>${sourceHTML(articleDraft)} · ${esc(analysis.method)}</p>${analysis.rows.map((q, i) => `<div><b>${esc(q.label)}${i === selectedQuote ? ' · 当前依据' : ''}</b><p>${esc(q.context)}</p>${q.kind === 'pack' ? `<small>按份报价，${q.approx ? '数量为约数，' : ''}仅作包装规格参考。</small>` : ''}</div>`).join('')}</details></section>`;
+    <p>${online ? esc(analysis.method) : sourceHTML(articleDraft) + ' · ' + esc(analysis.method)}</p>${analysis.rows.map((q, i) => `<div><b>${esc(q.label)}${i === selectedQuote ? ' · 当前依据' : ''}</b><p>${esc(q.context)}</p>${online ? `<p>${sourceHTML(q)} · ${esc(articleDate(q))}</p>` : ''}${q.kind === 'pack' ? `<small>按份报价，${q.approx ? '数量为约数，' : ''}仅作包装规格参考。</small>` : ''}</div>`).join('')}</details>${links.length ? `<details class="article-evidence"><summary>其他检索到的网页（${links.length}）</summary>${links.map((ref) => `<p>${sourceHTML(ref)}</p>`).join('')}</details>` : ''}</section>`;
 }
 function sourceHTML(ref) {
-  const label = esc(ref.source || '用户粘贴的报道');
+  const label = esc(ref.source || '用户提供的资料');
+  if (ref.source && /^https?:\/\//i.test(ref.url || ''))
+    return `<a href="${esc(ref.url)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
   return /^https?:\/\//i.test(ref.url || '')
     ? `${label} · <a href="${esc(ref.url)}" target="_blank" rel="noopener noreferrer">来源链接</a>`
     : label;
@@ -68,10 +88,10 @@ function referencePrice(r, grams) {
 function articleAnswer(r) {
   const target = referencePrice(r, articleGrams),
     unit = r.kind === 'weight' ? '个' : r.unit;
-  return `<div class="article-price"><span>建议试卖价</span><h1>${target === null ? '先确认单个重量' : `${compact(target)} 元 / ${esc(unit)}`}</h1>
+  return `<div class="article-price"><span>${analysis.online && r.needsConfirmation ? '参考试卖价 · 规格待核对' : '建议试卖价'}</span><h1>${target === null ? '先确认单个重量' : `${compact(target)} 元 / ${esc(unit)}`}</h1>
     <p>${esc(articleDraft.product)} · ${esc(r.quote)}</p>
     ${r.kind === 'weight' && target !== null ? `<p>换算：${compact(r.cents)} 元 × ${esc(articleGrams)} 克 ÷ ${r.grams} 克，四舍五入到分。</p>` : ''}</div>
-    <p class="conditions">${esc(articleDate(r))}。适用于${esc(r.area || '报道所述商圈')}、规格和渠道相近的商品。${esc(analysis.selection || (r.kind === 'piece' ? '优先选用明确的单件零售报价。' : '按报道的称重价换算本店单件价格。'))}</p>`;
+    <p class="conditions">${esc(articleDate(r))}。${analysis.online ? '所选来源：' + sourceHTML(r) + '。' : '适用于' + esc(r.area || '报道所述商圈') + '、规格和渠道相近的商品。'}${esc(analysis.selection || (r.kind === 'piece' ? '优先选用明确的单件零售报价。' : '按报道的称重价换算本店单件价格。'))}</p>`;
 }
 function articleMargin(r) {
   if (articleCost.trim() === '') return '本店成本待补，可先保存试卖价。';
@@ -87,33 +107,47 @@ function articleMargin(r) {
   }
 }
 async function analyzeArticle(form, v) {
-  if (v.url && !/^https?:\/\//i.test(v.url)) throw Error('来源链接须以 http 或 https 开头。');
+  const manual = form.querySelector('.manual-source').open;
   const product = v.product.trim(),
-    text = v.text.trim();
-  if (!product || !text) throw Error('请填写产品名称和含有报价的原文。');
-  articleDraft = { product, text, source: v.source.trim(), url: v.url.trim() };
-  const state = await aiCall('status');
-  if (!form.isConnected) return;
-  if (
-    (!state.model || (state.provider === 'openai' && !state.hasKey)) &&
-    !sessionStorage.getItem('local-pricing')
-  ) {
-    dialog(
-      '如何识别报价？',
-      `<p>连接模型可以辅助识别品名和出处，也可直接用本机规则核对原文报价。</p>${button('model-settings', '去配置', 'secondary')} ${button('local-pricing', '使用本机规则继续', 'primary')}`,
-    );
-    return;
-  }
+    text = manual ? v.text.trim() : '';
+  if (text && v.url && !/^https?:\/\//i.test(v.url)) throw Error('来源链接须以 http 或 https 开头。');
+  if (!product) throw Error('请填写产品名称。');
+  const online = !text;
+  articleDraft = { product, text, source: text ? v.source.trim() : '', url: text ? v.url.trim() : '' };
   const submit = form.querySelector('button.primary');
   form.inert = true;
   submit.disabled = true;
-  form.querySelector('.article-progress').textContent = '正在核对价格原句、商品和计价单位…';
+  form.querySelector('.article-progress').textContent = online
+    ? '正在联网查找价格、计价单位和出处…'
+    : '正在核对原文报价…';
   try {
-    const result = await aiCall('report', { text: articleDraft.text, product: articleDraft.product });
+    if (!online && !sessionStorage.getItem('local-pricing')) {
+      const state = await aiCall('status');
+      if (!form.isConnected) return;
+      if (!state.model || (state.provider === 'openai' && !state.hasKey)) {
+        dialog(
+          '如何识别报价？',
+          `<p>可以连接模型辅助识别品名和出处，也可以使用本机规则。</p>${button('model-settings', '去配置', 'secondary')} ${button('local-pricing', '使用本机规则继续', 'primary')}`,
+        );
+        return;
+      }
+    }
+    const result = online ? await aiCall('market', { product }) : await aiCall('report', { text, product });
     if (!form.isConnected) return;
     analysis = result;
     articleCost = '';
     articleGrams = '';
+    if (online) {
+      const choices = matchingQuotes();
+      const pick =
+        choices.find((o) => !o.r.needsConfirmation && o.r.kind === 'piece') ||
+        choices.find((o) => !o.r.needsConfirmation) ||
+        choices[0];
+      selectedQuote = pick?.i ?? null;
+      analysis.selection = '参考检索到的网页报价，当前标价和销售规格可打开出处核对。';
+      go('report');
+      return;
+    }
     const options = matchingQuotes().filter((o) => o.match === 'exact' && !o.r.needsConfirmation);
     const pieces = options.filter(({ r }) => r.kind === 'piece');
     const ranked = pieces.length ? pieces : options;
@@ -150,11 +184,11 @@ async function analyzeArticle(form, v) {
 }
 function reportReference(p) {
   const ref = p.report;
-  return `<section class="panel"><h3>报道依据</h3><p>${esc(ref.product)} · ${fullPrice(ref.price)} / ${esc(ref.unit)}</p><blockquote>${esc(ref.quote)}</blockquote>
+  return `<section class="panel"><h3>报价依据</h3><p>${esc(ref.product)} · ${fullPrice(ref.price)} / ${esc(ref.unit)}</p><blockquote>${esc(ref.quote)}</blockquote>
     <p>${sourceHTML(ref)} · ${esc(ref.date)} · ${esc(ref.area || '商圈待核实')}</p>${ref.retailConfirmed ? '<p>店主已核对这条报价的零售口径。</p>' : ''}${ref.grams ? `<p>本店单件 ${ref.grams} 克，按 ${compact(ref.rate)} 元 / ${ref.rateGrams} 克换算。</p>` : ''}${ref.text ? `<details><summary>查看保存的报道原文</summary><p class="original-article">${esc(ref.text)}</p></details>` : ''}</section>`;
 }
 function singlePricePage(p) {
-  return `<div class="article-sheet"><h1>${esc(p.name)}</h1><div class="article-price"><span>报道参考试卖价</span><h2>${compact(p.report.price)} 元 / ${esc(p.report.unit)}</h2>
+  return `<div class="article-sheet"><h1>${esc(p.name)}</h1><div class="article-price"><span>参考试卖价</span><h2>${compact(p.report.price)} 元 / ${esc(p.report.unit)}</h2>
   <p>${p.cost === null ? '本店成本待补' : `单件变动成本 ${fullPrice(p.cost)} · 单件贡献 ${fullPrice(p.prices[0] - p.cost)}`}</p></div>
   <div class="hero-actions">${button('article-cost', '修改本店成本', 'secondary')}<a class="primary link-btn" href="#review">查看试卖记录</a></div>${reportReference(p)}</div>`;
 }
@@ -164,11 +198,13 @@ async function useArticle(v) {
     name = articleDraft.product;
   if (price === null) throw Error('请核对重量，换算后的单件售价须在 0.01 至 100 万元之间。');
   if (!name) throw Error('请填写本店商品名称。');
+  if (analysis.online && r.needsConfirmation && !v.confirmRetail) throw Error('请先核对款式和包装。');
   const cost = v.cost.trim() === '' ? null : PP.money(v.cost);
   const ref = {
-    text: articleDraft.text,
-    source: articleDraft.source,
-    url: articleDraft.url,
+    text: analysis.online ? '' : articleDraft.text,
+    source: analysis.online ? r.source : articleDraft.source,
+    url: analysis.online ? r.url : articleDraft.url,
+    observedAt: r.observedAt || '',
     date: articleDate(r),
     area: r.area || '',
     quote: r.quote,
@@ -200,7 +236,7 @@ async function useArticle(v) {
   analysis = null;
   articleDraft = blankArticle();
   go('review');
-  notify('已保存报道依据和试卖价');
+  notify('已保存报价依据和试卖价');
 }
 function refreshArticleInputs(form) {
   articleCost = form.cost.value;
