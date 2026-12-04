@@ -1,0 +1,122 @@
+'use strict';
+const http = require('http');
+const path = require('path');
+const fs = require('fs');
+const { execFile } = require('child_process');
+const port = Number(process.env.PRICEPILOT_PORT || 8320);
+const base = `http://127.0.0.1:${port}`;
+const directory = process.env.PRICEPILOT_DATA_DIR || path.join(__dirname, 'private', 'workbench');
+const stateFile = path.join(directory, 'workspace.json');
+const routes = {
+  '/': 'web/index.html',
+  '/app.js': 'web/app.js',
+  '/model.js': 'web/model.js',
+  '/style.css': 'web/style.css',
+  '/assets/pouch-portrait.jpg': 'web/assets/pouch-portrait.jpg',
+  '/assets/pouch-wide.jpg': 'web/assets/pouch-wide.jpg',
+  '/samples/store_sales.csv': 'data/samples/store_sales.csv',
+};
+const types = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.jpg': 'image/jpeg',
+  '.csv': 'text/csv; charset=utf-8',
+};
+function readState() {
+  try {
+    return JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+  } catch (err) {
+    if (err.code === 'ENOENT') return { rev: 0, data: null };
+    throw err;
+  }
+}
+function openBrowser() {
+  if (process.argv.includes('--open')) execFile('rundll32.exe', ['url.dll,FileProtocolHandler', base]);
+}
+const server = http.createServer(async (req, res) => {
+  const send = (status, data, type = 'application/json; charset=utf-8') => {
+    res.writeHead(status, {
+      'Content-Type': type,
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end(typeof data === 'string' || Buffer.isBuffer(data) ? data : JSON.stringify(data));
+  };
+  try {
+    if (req.headers.host !== `127.0.0.1:${port}` && req.headers.host !== `localhost:${port}`)
+      return send(403, { error: '请使用本机入口。' });
+    if (req.method === 'GET' && req.url === '/api/health')
+      return send(200, { app: 'PricePilot', version: 1 });
+    if (req.url === '/api/workspace') {
+      if (req.method === 'GET') return send(200, readState());
+      if (
+        req.method !== 'PUT' ||
+        ![base, `http://localhost:${port}`].includes(req.headers.origin) ||
+        req.headers['content-type'] !== 'application/json'
+      )
+        return send(403, { error: '请从本机页面保存。' });
+      let size = 0;
+      const chunks = [];
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > 16 * 1024 * 1024) return send(413, { error: '本机记录已达到容量上限。' });
+        chunks.push(chunk);
+      }
+      let input;
+      try {
+        input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      } catch {
+        return send(400, { error: '记录格式有误。' });
+      }
+      if (!input || !Array.isArray(input.data?.products) || !input.data.profile)
+        return send(400, { error: '工作台数据不完整。' });
+      const current = readState();
+      if (input.rev !== current.rev)
+        return send(409, { error: '其他窗口已保存新内容。请刷新后重新操作。' });
+      const next = { rev: current.rev + 1, data: input.data };
+      fs.mkdirSync(directory, { recursive: true });
+      fs.writeFileSync(stateFile + '.tmp', JSON.stringify(next), 'utf8');
+      fs.renameSync(stateFile + '.tmp', stateFile);
+      return send(200, { rev: next.rev });
+    }
+    if (req.method === 'GET' && Object.hasOwnProperty.call(routes, req.url)) {
+      const file = routes[req.url];
+      return send(200, fs.readFileSync(path.join(__dirname, file)), types[path.extname(file)]);
+    }
+    send(404, { error: '未找到页面。' });
+  } catch (err) {
+    console.error(err.message);
+    send(500, { error: '无法读写本机文件，请检查磁盘和目录权限。' });
+  }
+});
+server.on('error', (err) => {
+  if (err.code !== 'EADDRINUSE') {
+    console.error(err.message);
+    process.exitCode = 1;
+    return;
+  }
+  http
+    .get(base + '/api/health', (res) => {
+      let body = '';
+      res.on('data', (chunk) => (body += chunk));
+      res.on('end', () => {
+        try {
+          if (JSON.parse(body).app === 'PricePilot') {
+            openBrowser();
+            return;
+          }
+        } catch {}
+        console.error('Port already in use: ' + port);
+        process.exitCode = 1;
+      });
+    })
+    .on('error', (e) => {
+      console.error(e.message);
+      process.exitCode = 1;
+    });
+});
+server.listen(port, '127.0.0.1', () => {
+  console.log('PricePilot  ' + base);
+  openBrowser();
+});

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#104b39" />
+    <title>PricePilot 价有据 · 定价工作台</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/model.js" defer></script>
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="top">
+        <a class="brand" href="#home" aria-label="PricePilot 首页"
+          ><span class="tagmark" aria-hidden="true"></span><b>PricePilot</b><span>价有据</span></a
+        >
+        <nav aria-label="主导航">
+          <a href="#home">首页</a><a href="#products">商品</a><a href="#review">试卖记录</a>
+        </nav>
+        <button id="settings" class="settings">经营设置</button>
+      </div>
+    </header>
+    <main id="app" tabindex="-1"><p>正在读取本机工作台…</p></main>
+    <dialog id="modal"><div id="modal-content"></div></dialog>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>
