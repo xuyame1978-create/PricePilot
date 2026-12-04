@@ -41,6 +41,7 @@ FunctionEnd
   !insertmacro ${action} "desktop" "${ROOT}\desktop" "openai.ps1"
   !insertmacro ${action} "" "${ROOT}" "report.js"
   !insertmacro ${action} "" "${ROOT}" "market.js"
+  !insertmacro ${action} "" "${ROOT}" "package-quotes.js"
   !insertmacro ${action} "web" "${ROOT}\web" "index.html"
   !insertmacro ${action} "web" "${ROOT}\web" "style.css"
   !insertmacro ${action} "web" "${ROOT}\web" "app.js"

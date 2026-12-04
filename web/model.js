@@ -24,6 +24,26 @@ const PP = (() => {
   }
   const cash = (cents) => (cents / 100).toFixed(2);
   const compact = (cents) => cash(cents).replace(/\.00$/, '');
+  function gramsOf(amount, unit) {
+    const factor = { g: 1, 克: 1, kg: 1000, 公斤: 1000, 千克: 1000, 斤: 500 }[unit.toLowerCase()];
+    return Math.round(Number(amount) * factor * 100) / 100;
+  }
+  function productSpec(value, weight = '') {
+    const input = String(value || '').normalize('NFKC').trim();
+    const match = /[\s,;(]*(?:(?:然后)?(?:单份重量|净含量|净重|规格|重量)\s*(?:为|是|:)?\s*)?(\d+(?:\.\d+)?)\s*(公斤|千克|克|斤|kg|g)\s*(?:装|\/袋|\/份)?\)?$/i.exec(input);
+    const extra = String(weight).normalize('NFKC').trim();
+    const explicit = /^(\d+(?:\.\d+)?)\s*(公斤|千克|克|斤|kg|g)?$/i.exec(extra);
+    if (extra && !explicit) throw Error('请填写单份重量，例如 500克、500g 或 0.5公斤。');
+    const embedded = match ? gramsOf(match[1], match[2]) : null;
+    const grams = explicit ? gramsOf(explicit[1], explicit[2] || '克') : embedded;
+    if (grams !== null && (grams <= 0 || grams > 1000000)) throw Error('单份重量须大于零且不超过 1000 公斤。');
+    if (embedded !== null && embedded !== grams) throw Error('品名和规格栏里的重量不同，请核对单份重量。');
+    const name = (match ? input.slice(0, match.index) : input).trim();
+    if (!name) throw Error('请填写产品名称。');
+    const query = grams === null ? name : name + ' ' + grams + '克';
+    if (query.length > 120) throw Error('产品名称和规格合计最多 120 字。');
+    return { name, grams, query };
+  }
   function productMatch(row, product) {
     const normalize = (text) =>
       String(text || '')
@@ -191,5 +211,6 @@ const PP = (() => {
     });
     return [...result.values()];
   }
-  return { money, quantity, dateCheck, cash, compact, productMatch, recommendQuote, trial, salesCsv };
+  return { money, quantity, dateCheck, cash, compact, productSpec, gramsOf, productMatch, recommendQuote, trial, salesCsv };
 })();
+if (typeof module !== 'undefined' && module.exports) module.exports = PP;

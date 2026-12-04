@@ -38,6 +38,36 @@ for (const [title, body] of [
 assert.equal(analyze(document('保温杯', '保温杯28元/个。')).rows[0].cents, 2800);
 assert.equal(analyze(document('保温杯', '零售价￥19.90', 'http://127.0.0.1/a')).sources.length, 0);
 assert.equal(analyzeResults([], '保温杯', when).rows.length, 0);
+const { productSpec, recommendQuote } = require('../web/model');
+const chicken = '沟帮子烧鸡';
+const target = chicken + ' 500克';
+const title = chicken + '传统熏鸡500g包邮';
+function weighed(title, body, query = target) {
+  return analyzeResults([{ type: 'text', text: document(title, body) }], query, when);
+}
+for (const [name, weight] of [
+  [chicken, '500克'], [chicken, '500'], [chicken, '0.5公斤'], [chicken, '1斤'],
+  [chicken + '（５００Ｇ）', ''], [chicken + '，然后规格是500克', ''], [chicken + '500克装', ''],
+]) assert.equal(productSpec(name, weight).query, target);
+assert.throws(() => productSpec(target, '700g'), /不同/);
+const retail = '商城：淘宝\n28.9优惠价 29.9在售价';
+const retailQuote = weighed(title, retail);
+assert.equal(retailQuote.rows.length, 1);
+const pick = retailQuote.rows[recommendQuote(retailQuote, target).index];
+assert.deepEqual([pick.cents, pick.unit, pick.product], [2990, '500克', target]);
+assert(pick.url && pick.context.includes('500g') && pick.quote.includes('29.9在售价'));
+assert.equal(weighed('苹果干', '净含量：0.5kg\n零售价：￥36.80', '苹果干 500g').rows[0].cents, 3680);
+for (const [name, body] of [
+  [chicken + ' 700g', retail], [chicken + ' 1500g', retail], [chicken + ' 约500g', retail],
+  [title + '×2', retail], [chicken + ' 2×500g', retail], [title + ' 两袋装', retail],
+  [chicken + ' 礼盒500g', retail], [chicken + '鸡胗500克', retail],
+  [chicken, retail], [title, '优惠价：28.9元'], [title, '商城：淘宝\n28.9券后价'],
+  [title, '售价：￥29.9起'], [title, '售价：￥29.9/公斤'], [title, '相关商品\n售价：￥28.9'],
+  [title, '规格：700g\n售价：￥28.9'], [title, '起批 10 袋\n售价：￥28.9'],
+  [title, '币种：港币\n售价：￥28.9'], [title, '售价：￥29.9\n售价：￥58'],
+]) assert.equal(weighed(name, body).rows.length, 0, name + body);
+const rate = weighed('本地门店走访', '沟帮子烧鸡每公斤售价48元。').rows[0];
+assert.deepEqual([rate.kind, rate.cents, rate.grams], ['weight', 4800, 1000]);
 console.log(
   'Passed quote parsing, source binding, deduplication, incompatible units, foreign currencies and empty results.',
 );

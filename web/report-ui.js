@@ -1,5 +1,5 @@
 'use strict';
-const blankArticle = () => ({ product: '', text: '', source: '', url: '', productId: null });
+const blankArticle = () => ({ product: '', weight: '', text: '', source: '', url: '', productId: null });
 let articleDraft = blankArticle(),
   analysis = null,
   articleGrams = '',
@@ -7,6 +7,7 @@ let articleDraft = blankArticle(),
 function articleInput() {
   return `<section class="article-sheet intake"><h1>你卖的是什么产品？</h1><form id="article-form">
     ${field('产品名称', 'product', articleDraft.product, { placeholder: '填写本店产品名称' })}
+    ${field('单份重量（选填）', 'weight', articleDraft.weight, { optional: true, placeholder: '例如 500克，也可以直接写在品名里' })}
     <button class="primary">推荐一个试卖价</button>
     <p class="footnote">按产品名称搜索公开网页。已启用的模型会核对品名和公开报价摘录，必要时再查一次。</p>
     <details class="manual-source" ${articleDraft.text || articleDraft.source || articleDraft.url ? 'open' : ''}><summary>使用我自己的报价资料</summary>
@@ -42,10 +43,10 @@ function articlePage() {
     ? (analysis.sources || []).filter((s) => !analysis.rows.some((row) => row.url === s.url))
     : [];
   return `<section class="article-sheet"><div class="row"><a href="#home">返回首页</a>${button('article-edit', '修改产品或资料', 'secondary')}</div>
-    ${r ? `<div id="article-answer" aria-live="polite">${articleAnswer(r)}</div>` : `<h1>暂缺同款的零售报价</h1><p>请在产品名里补充款式或规格后再查，也可以粘贴一条同款零售报价。</p>`}
+    ${r ? `<div id="article-answer" aria-live="polite">${articleAnswer(r)}</div>` : `<h1>暂缺同款的零售报价</h1><p>${analysis.spec.grams === null ? '请补充款式或规格后再查，也可以粘贴同款零售报价。' : esc(analysis.spec.query) + ' 的单份在售价或称重单价暂未核实。可查看下方来源，或补充品牌、口味后再查。'}</p>`}
     ${
       r
-        ? `<form id="article-use">${r.kind === 'weight' ? amountField('你家的一个有多少克？', 'grams', articleGrams, { min: 0.01, max: 1000000 }) : ''}
+        ? `<form id="article-use">${r.kind === 'weight' && analysis.spec.grams === null ? amountField('你家的一个有多少克？', 'grams', articleGrams, { min: 0.01, max: 1000000 }) : ''}
       ${analysis.recommendation.confirm ? `<p>请核对这条参考报价的款式和销售单位：${esc(r.source || r.product || articleDraft.product)} · ${esc(r.quote)}</p>` : ''}
       <button class="primary">${analysis.recommendation.confirm ? '确认规格并采用此价' : '采用这个价格'}</button>${errLine}
       <details class="optional-cost" ${articleCost ? 'open' : ''}><summary>核算单件贡献（选填）</summary>${amountField('每件变动成本（元）', 'cost', articleCost, { optional: true })}<p class="article-margin" aria-live="polite">${articleMargin(r)}</p></details></form>`
@@ -73,7 +74,7 @@ function referencePrice(r, grams) {
 }
 function articleAnswer(r) {
   const target = referencePrice(r, articleGrams),
-    unit = r.kind === 'weight' ? '个' : r.unit;
+    unit = r.kind === 'weight' ? (analysis.spec.grams ? analysis.spec.grams + '克' : '个') : r.unit;
   return `<div class="article-price"><span>${target === null ? '参考称重价' : analysis.recommendation.confirm ? '推荐试卖价 · 规格待核对' : '推荐试卖价'}</span><h1>${target === null ? `${compact(r.cents)} 元 / ${r.grams} 克` : `${compact(target)} 元 / ${esc(unit)}`}</h1>
     <p>${esc(articleDraft.product)}</p>
     ${r.kind === 'weight' && target !== null ? `<p>换算：${compact(r.cents)} 元 × ${esc(articleGrams)} 克 ÷ ${r.grams} 克，四舍五入到分。</p>` : ''}</div>
@@ -98,9 +99,10 @@ async function analyzeArticle(form, v) {
     text = manual ? v.text.trim() : '';
   if (text && v.url && !/^https?:\/\//i.test(v.url)) throw Error('来源链接须以 http 或 https 开头。');
   if (!product) throw Error('请填写产品名称。');
-  const online = !text;
+  const online = !text, weight = (v.weight || '').trim();
+  const spec = PP.productSpec(product, weight);
   const existing = db.products.find(p => p.id === articleDraft.productId && p.name === product);
-  articleDraft = { product, text, source: text ? v.source.trim() : '', url: text ? v.url.trim() : '', productId: existing?.id || null };
+  articleDraft = { product, weight, text, source: text ? v.source.trim() : '', url: text ? v.url.trim() : '', productId: existing?.id || null };
   const submit = form.querySelector('button.primary');
   form.inert = true;
   submit.disabled = true;
@@ -119,12 +121,12 @@ async function analyzeArticle(form, v) {
         return;
       }
     }
-    const result = online ? await aiCall('market', { product }) : await aiCall('report', { text, product });
+    const result = online ? await aiCall('market', { product: spec.query }) : await aiCall('report', { text, product: spec.query });
     if (!form.isConnected) return;
-    analysis = result;
+    analysis = { ...result, spec };
     articleCost = existing?.cost == null ? '' : cash(existing.cost);
-    articleGrams = '';
-    analysis.recommendation = PP.recommendQuote(result, product);
+    articleGrams = spec.grams === null ? '' : String(spec.grams);
+    analysis.recommendation = PP.recommendQuote(result, spec.query);
     go('report');
   } finally {
     form.inert = false;
@@ -144,8 +146,9 @@ function singlePricePage(p) {
 }
 async function useArticle(v) {
   const r = analysis.rows[analysis.recommendation?.index],
-    price = referencePrice(r, v.grams || ''),
-    name = articleDraft.product;
+    grams = analysis.spec.grams ?? v.grams,
+    price = referencePrice(r, grams),
+    name = analysis.spec.query;
   if (price === null) throw Error('请核对重量，换算后的单件售价须在 0.01 至 100 万元之间。');
   if (!name) throw Error('请填写本店商品名称。');
   const cost = v.cost.trim() === '' ? null : PP.money(v.cost);
@@ -160,14 +163,14 @@ async function useArticle(v) {
     context: r.context,
     product: r.product || name,
     price,
-    unit: r.kind === 'weight' ? '个' : r.unit,
-    grams: r.kind === 'weight' ? Number(v.grams) : null,
+    unit: r.kind === 'weight' ? (analysis.spec.grams ? analysis.spec.grams + '克' : '个') : r.unit,
+    grams: r.kind === 'weight' ? Number(grams) : null,
     rate: r.cents,
     rateGrams: r.grams || null,
     method: analysis.method,
     retailConfirmed: !!analysis.recommendation.confirm,
   };
-  let p = db.products.find(item => item.id === articleDraft.productId && item.name === name);
+  let p = db.products.find(item => item.id === articleDraft.productId && item.name === articleDraft.product);
   if (!p) {
     p = { id: id(), name, base: 0, qty: 0, records: [], plans: [] };
     db.products.push(p);
@@ -190,7 +193,7 @@ async function useArticle(v) {
 }
 function refreshArticleInputs(form) {
   articleCost = form.cost.value;
-  articleGrams = form.grams?.value || '';
+  articleGrams = form.grams?.value || (analysis.spec.grams ? String(analysis.spec.grams) : '');
   const r = analysis.rows[analysis.recommendation?.index];
   $('#article-answer').innerHTML = articleAnswer(r);
   form.querySelector('.article-margin').textContent = articleMargin(r);
