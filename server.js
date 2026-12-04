@@ -15,16 +15,11 @@ const routes = {
   '/report-ui.js': 'web/report-ui.js',
   '/model.js': 'web/model.js',
   '/style.css': 'web/style.css',
-  '/assets/pouch-portrait.jpg': 'web/assets/pouch-portrait.jpg',
-  '/assets/pouch-wide.jpg': 'web/assets/pouch-wide.jpg',
-  '/samples/store_sales.csv': 'data/samples/store_sales.csv',
 };
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
-  '.jpg': 'image/jpeg',
-  '.csv': 'text/csv; charset=utf-8',
 };
 function readState() {
   try {

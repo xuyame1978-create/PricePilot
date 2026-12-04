@@ -15,9 +15,7 @@ const stamp = () => new Date().toISOString();
 let db,
   revision,
   page,
-  activeTab = 'actual',
   storeFilter = '',
-  draft = '',
   preview = null;
 let writeQueue = Promise.resolve(),
   writeError = false,
@@ -84,54 +82,18 @@ function go(dest) {
 function profileControls() {
   return `<div class="profile-input"><div class="radios" role="group" aria-label="经营阶段">${['筹备中', '单店', '多店或品牌'].map((s) => `<label><input type="radio" name="stage" value="${s}" ${db.profile.stage === s ? 'checked' : ''}><span>${s}</span></label>`).join('')}</div><select name="channel" aria-label="经营渠道"><option value="">选择渠道</option>${['线下门店', '线上经营'].map((s) => `<option ${db.profile.channel === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>`;
 }
-function home() {
+function editProduct() {
   const p = current();
-  return `<div class="steps" aria-label="定价流程"><span class="on"><b>1</b> 提出定价问题</span><i></i><span><b>2</b> 分析与比较</span><i></i><span><b>3</b> 记录试卖</span></div>
-  <a class="article-entry" href="#report"><strong>贴一篇报道，帮我定个试卖价</strong><span>从报道报价开始 ›</span></a>
-  <div class="hero"><div class="hero-left"><section class="profile-section">${db.profile.skipped ? `<div class="row"><h3>经营设置</h3>${button('settings', '补充设置', 'text')}</div>` : `<div class="row"><h3>这次为谁定价？</h3>${button('skip', '跳过设置', 'text subtle')}</div>${profileControls()}`}</section>
-  <section class="describe"><span class="eyebrow">新品定价</span><h1>你想给什么商品定价？</h1><label class="sr" for="description">新品描述</label><textarea id="description" maxlength="500" placeholder="${PP.example}">${esc(draft)}</textarea>
-  <div class="hero-actions">${button('example', '填入笔袋示例', 'secondary')}${button('manual-product', '手动填写', 'text')}${button('extract', '识别并确认', 'primary')}</div>
-  ${p ? `<a class="resume" href="#compare">继续上次的商品 · ${esc(p.name)}</a>` : ''}</section></div>
-  <figure><img src="/assets/pouch-portrait.jpg" alt="陶土色背景上的原色帆布笔袋"><figcaption>帆布笔袋 <span>·</span> 定价示例</figcaption></figure></div>`;
-}
-function editProduct(mode, result) {
-  const p = current(),
-    editing = mode === 'edit';
-  let data = { name: '', cost: '', a: '', b: '' };
-  if (editing)
-    data = {
-      name: p.name,
-      cost: p.cost == null ? '' : cash(p.cost),
-      a: compact(p.prices[0]),
-      b: p.prices.length > 1 ? compact(p.prices[1]) : '',
-    };
-  if (mode === 'ai') data = result.fields;
-  if (mode === 'extract') {
-    if (!draft.trim()) {
-      notify('请先描述商品，或填入笔袋示例。');
-      $('#description').focus();
-      return;
-    }
-    data = PP.extract(draft);
-  }
-  const hint =
-    mode === 'ai'
-      ? `字段由 ${esc(result.model)} 提取，请核对商品名称、成本和两个售价。`
-      : mode === 'extract'
-        ? '请核对本地规则识别出的商品和金额，补全空白后开始比较。'
-        : editing
-          ? '成本和售价用于当前试算。历史试卖按记录时的成本核算。'
-          : '填写两个想试卖的售价和每件商品的变动成本。';
   dialog(
-    editing ? '修改试算条件' : '确认商品与价格',
-    `<p class="muted">${hint}</p><form id="product-form" data-edit="${editing}">
-  ${field('商品名称', 'name', data.name)}${amountField('单件变动成本（元）', 'cost', data.cost)}
-  <div class="pair">${amountField('方案 A 售价（元）', 'a', data.a, { min: 0.01 })}${amountField('方案 B 售价（元）', 'b', data.b, { min: 0.01 })}</div>${errLine}<button class="primary wide">确认并比较</button></form>`,
+    '修改试算条件',
+    `<form id="product-form">${field('商品名称', 'name', p.name)}${amountField('单件变动成本（元）', 'cost', cash(p.cost))}
+    <div class="pair">${amountField('方案 A 售价（元）', 'a', compact(p.prices[0]), { min: 0.01 })}${amountField('方案 B 售价（元）', 'b', compact(p.prices[1]), { min: 0.01 })}</div>
+    ${errLine}<button class="primary wide">保存试算条件</button></form>`,
   );
-  if (editing && (p.records.length || p.plans.length)) content.querySelector('[name=name]').readOnly = true;
+  if (p.records.length || p.plans.length) content.querySelector('[name=name]').readOnly = true;
 }
 function productStrip(p) {
-  return `<div class="product-strip">${p.name.includes('帆布笔袋') ? '<img src="/assets/pouch-wide.jpg" alt="帆布笔袋示例">' : '<span class="product-icon" aria-hidden="true">品</span>'}<h2>${esc(p.name)}</h2><div class="strip-meta"><span>${esc(db.profile.channel || '渠道未设置')}</span>${button('edit', `单件变动成本 <strong>¥${cash(p.cost)}</strong>　✎`, 'secondary')}</div></div>`;
+  return `<div class="product-strip"><span class="product-icon" aria-hidden="true">品</span><h2>${esc(p.name)}</h2><div class="strip-meta"><span>${esc(db.profile.channel || '渠道未设置')}</span>${button('edit', `单件变动成本 <strong>¥${cash(p.cost)}</strong>　✎`, 'secondary')}</div></div>`;
 }
 function resultHTML(p) {
   const c = PP.trial(p),
@@ -146,7 +108,7 @@ function resultHTML(p) {
 }
 function compare(p) {
   if (p.prices.length === 1 && p.report) return singlePricePage(p);
-  return `${productStrip(p)}<h1 class="compare-title">卖 ${compact(p.prices[0])} 元，还是 ${compact(p.prices[1])} 元？</h1>
+  return `${productStrip(p)}<h1 class="compare-title">价格试算</h1>
   <div class="cards">${p.prices.map((price, i) => `<section class="price-card ${i ? 'green' : 'sand'}"><h3>方案 ${'AB'[i]}</h3><div class="price-data"><strong><small>¥</small>${compact(price)}</strong><div><span>单件贡献</span><b>${fullPrice(price - p.cost)}</b></div></div></section>`).join('')}</div>
   <div id="result" aria-live="polite">${resultHTML(p)}</div>
   <div class="compare-actions"><div class="assume"><select aria-label="假设销量对应售价" name="base">${p.prices.map((v, i) => `<option value="${i}" ${p.base === i ? 'selected' : ''}>假设 ${compact(v)} 元卖出</option>`).join('')}</select><div class="stepper">${button('minus', '−')}<input id="qty" aria-label="假设销量" type="number" min="0" max="100000" step="1" value="${p.qty}"><span>件</span>${button('plus', '＋')}</div></div><div class="tools">${button('evidence', '查看依据', 'text')}${button('plan', '保存试卖价', 'primary')}</div></div>${errLine}`;
@@ -200,8 +162,7 @@ function recordTable(rows, previewOnly = false) {
   return `<div class="table-wrap"><table><thead><tr><th>日期 / 门店</th><th>实收均价</th><th>售出</th><th>贡献金额</th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
 function review(p) {
-  const demo = activeTab === 'demo',
-    rows = p.records.filter((r) => r.demo === demo),
+  const rows = p.records.filter((r) => !r.demo),
     stores = [...new Set(rows.map((r) => r.store))];
   if (!stores.includes(storeFilter)) storeFilter = '';
   const visible = rows.filter((r) => !storeFilter || r.store === storeFilter),
@@ -213,10 +174,10 @@ function review(p) {
       : '继续记录两个价位在相近日期、客流和优惠条件下的成交，再比较同一时段的总贡献。'
     : '先记录营业日期、门店和实际售出的件数，试价时同步观察客流。';
   return `<div class="review-grid"><section><div class="page-title"><h1>试卖复盘</h1><select id="store-filter" aria-label="按门店筛选"><option value="">全部门店</option>${stores.map((s) => `<option ${s === storeFilter ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
-  <div class="panel ledger"><h2>${esc(p.name)} · 试卖记录</h2><div class="tabs"><button data-act="actual" aria-pressed="${!demo}">实际记录</button><button data-act="demo" aria-pressed="${demo}">演示数据</button></div>
+  <div class="panel ledger"><h2>${esc(p.name)} · 试卖记录</h2>
   <div class="totals"><div><small>售出件数</small><b>${visible.length ? units : '—'} <em>件</em></b></div><div><small>总贡献</small><b>${visible.length ? fullPrice(visible.some((r) => r.cost == null) ? null : visible.reduce((n, r) => n + r.net - r.cost, 0)) : '—'}</b></div></div>
   ${recordTable(visible)}<p class="footnote">实收均价为净销售额 ÷ 售出件数。${p.report ? '本表贡献扣除已售成本，报损另计入时段对照。' : ''}点击贡献可看明细。</p>
-  <div class="observation"><strong>建议继续观察</strong><p>${demo ? '此页为模拟收银记录。' : ''}${guidance}</p></div></div>
+  <div class="observation"><strong>建议继续观察</strong><p>${guidance}</p></div></div>
   <section class="plan-summary"><div class="row"><h3>试卖计划</h3><a href="#compare">返回价格试算</a></div>${
     last
       ? `<p>已选试卖价 <strong>¥${compact(last.price)}</strong> · 保存时单件成本 ${fullPrice(last.cost)}</p><details><summary>查看已保存的试算（${p.plans.length}）</summary>${[
@@ -232,13 +193,13 @@ function review(p) {
           .join('')}</details>`
       : '<p>在价格比较页选择本次试卖价。</p>'
   }${p.deletedPlans?.length ? `<details><summary>已删除的试算（${p.deletedPlans.length}）</summary>${p.deletedPlans.map((s, i) => `<p>${esc(new Date(s.at).toLocaleString('zh-CN'))} · 试卖 ${fullPrice(s.price)} <button data-act="restore-plan" data-index="${i}">恢复试算</button></p>`).join('')}</details>` : ''}${p.report ? reportReference(p) + button('article-cost', '补充或修改成本', 'secondary') + observedTrials(p) : ''}</section></section>
-  <aside class="panel entry"><h2>记一笔试卖</h2>${p.name.includes('帆布笔袋') ? '<img src="/assets/pouch-wide.jpg" alt="帆布笔袋示例图">' : ''}<form id="sale-form">${field('门店', 'store', '', { placeholder: '输入门店或网店名称' })}${field('营业日期', 'date', today(), { type: 'date' })}${amountField('折后实际成交单价（元）', 'price', '', { optional: !!p.report, placeholder: '输入实际收取的单价' })}<div class="pair">${amountField('售出件数', 'units', '', { min: p.report ? 0 : 1, step: 1, max: 100000 })}${amountField('整笔优惠（元）', 'discount', '0', { max: 1e11 })}</div>${p.report ? trialPeriodInputs() : ''}<p class="footnote">${p.cost == null ? '成交价已含优惠。成本可稍后补充，贡献暂待核算。' : `成交价已含优惠。按当前成本 ${fullPrice(p.cost)} / 件记账。`}</p>${errLine}<button class="primary wide">保存实际记录</button></form>${button('import', '导入收银表', 'secondary wide')}</aside></div>`;
+  <aside class="panel entry"><h2>记一笔试卖</h2><form id="sale-form">${field('门店', 'store', '', { placeholder: '输入门店或网店名称' })}${field('营业日期', 'date', today(), { type: 'date' })}${amountField('折后实际成交单价（元）', 'price', '', { optional: !!p.report, placeholder: '输入实际收取的单价' })}<div class="pair">${amountField('售出件数', 'units', '', { min: p.report ? 0 : 1, step: 1, max: 100000 })}${amountField('整笔优惠（元）', 'discount', '0', { max: 1e11 })}</div>${p.report ? trialPeriodInputs() : ''}<p class="footnote">${p.cost == null ? '成交价已含优惠。成本可稍后补充，贡献暂待核算。' : `成交价已含优惠。按当前成本 ${fullPrice(p.cost)} / 件记账。`}</p>${errLine}<button class="primary wide">保存实际记录</button></form>${button('import', '导入收银表', 'secondary wide')}</aside></div>`;
 }
 function importBox() {
   preview = null;
   dialog(
     '导入收银表',
-    `<p class="muted">选择与当前商品同名的人民币日汇总。可直接体验仓库中的两天模拟收银记录。</p><div class="import-options"><label class="secondary file">选择 CSV 文件<input type="file" id="file" accept=".csv,text/csv"></label>${button('sample', '读取仓库样例', 'secondary')}</div><div id="preview"></div>${errLine}`,
+    `<p class="muted">选择本店与当前产品同名的人民币收银日汇总。</p><div class="import-options"><label class="secondary file">选择 CSV 文件<input type="file" id="file" accept=".csv,text/csv"></label></div><div id="preview"></div>${errLine}`,
   );
 }
 function loadCsv(txt) {
@@ -246,17 +207,16 @@ function loadCsv(txt) {
   preview = null;
   $('#preview').innerHTML = '';
   const records = PP.salesCsv(txt, p.name);
-  const demos = records.filter((r) => r.demo).length;
   preview = records;
   $('#preview').innerHTML =
-    `<section class="import-preview"><h3>核对导入 · ${records.length} 行</h3><p>${esc(p.name)} · 模拟 ${demos} 行 · 实际 ${records.length - demos} 行</p><p>门店取 store_id，件数取 units_sold。净销售额和变动成本沿用收银表。</p>${recordTable(records, true)}<p>按门店、日期、商品编号、币种和标价替换同一汇总项。</p>${button('apply-import', '确认导入', 'primary wide')}</section>`;
+    `<section class="import-preview"><h3>核对导入 · ${records.length} 行</h3><p>${esc(p.name)} · 实际收银</p><p>门店取 store_id，件数取 units_sold。净销售额和变动成本沿用收银表。</p>${recordTable(records, true)}<p>按门店、日期、商品编号、币种和标价替换同一汇总项。</p>${button('apply-import', '确认导入', 'primary wide')}</section>`;
   content.querySelector('.error').textContent = '';
 }
 function details(p, recordId) {
   const r = p.records.find((x) => x.id === recordId);
-  if (!r) return;
+  if (!r || r.demo) return;
   const items = [
-    ['记录类型', r.demo ? '演示数据' : r.kind === 'manual' ? '实际记录 · 手动' : '实际记录 · 收银导入'],
+    ['记录类型', r.kind === 'manual' ? '实际记录 · 手动' : '实际记录 · 收银导入'],
     ['门店 / 日期', r.store + ' / ' + r.date],
     ['来源', r.source],
     ['售出件数', r.units + ' 件'],
@@ -295,15 +255,15 @@ function details(p, recordId) {
 }
 function render(dest) {
   const p = current();
-  page = dest || location.hash.slice(1) || (p ? 'compare' : 'home');
+  page = dest || location.hash.slice(1) || 'home';
   const pages = ['home', 'products', 'compare', 'review', 'report'];
   if (!pages.includes(page)) page = 'home';
-  const nav = { compare: 'home' }[page] || page;
+  const nav = { report: 'home', compare: 'products' }[page] || page;
   document.querySelectorAll('nav a').forEach((a) => a.toggleAttribute('aria-current', a.hash === '#' + nav));
   if (modal.open) modal.close();
   main.innerHTML =
     page === 'home'
-      ? home()
+      ? articleInput()
       : page === 'report'
         ? articlePage()
         : page === 'products'
@@ -323,14 +283,14 @@ async function act(action, el) {
   const p = current();
   if (page === 'compare' && ['plan', 'evidence'].includes(action)) PP.quantity($('#qty').value);
   switch (action) {
-    case 'article-example':
-      articleDraft = { ...changshaExample };
-      analysis = null;
-      render('report');
+    case 'local-pricing':
+      sessionStorage.setItem('local-pricing', '1');
+      modal.close();
+      $('#article-form')?.requestSubmit();
       break;
     case 'article-edit':
       analysis = null;
-      render('report');
+      go('home');
       break;
     case 'article-cost':
       dialog(
@@ -341,27 +301,11 @@ async function act(action, el) {
     case 'model-settings':
       await modelSettings();
       break;
-    case 'extract':
-      await recognizeDescription();
-      break;
-    case 'example-extract':
-      if (page === 'report') {
-        modal.close();
-        articleDraft = { ...changshaExample };
-        analysis = null;
-        render('report');
-        break;
-      }
-      editProduct('ai', { model: '本地规则（笔袋示例）', fields: PP.extract(PP.example) });
-      break;
-    case 'rule-extract':
-      editProduct('extract');
-      break;
     case 'delete-product': {
       const item = db.products.find((x) => x.id === el.dataset.id);
       dialog(
         '删除这项定价？',
-        `<p>“${esc(item.name)}”及其 ${item.plans.length} 份试算、${item.records.length} 条收银记录将移入「已删除的定价」，可一并恢复。</p><button class="primary" data-act="confirm-delete" data-id="${esc(item.id)}">确认删除</button> ${button('close', '取消', 'secondary')}`,
+        `<p>“${esc(item.name)}”及其 ${item.plans.length} 份试算、${item.records.filter((r) => !r.demo).length} 条实际收银记录将移入「已删除的定价」，可一并恢复。</p><button class="primary" data-act="confirm-delete" data-id="${esc(item.id)}">确认删除</button> ${button('close', '取消', 'secondary')}`,
       );
       break;
     }
@@ -412,19 +356,8 @@ async function act(action, el) {
     case 'close':
       modal.close();
       break;
-    case 'skip':
-      db.profile = { stage: '', channel: '', skipped: true };
-      await persist();
-      render();
-      break;
-    case 'example':
-      draft = PP.example;
-      $('#description').value = draft;
-      $('#description').focus();
-      break;
-    case 'manual-product':
     case 'edit':
-      editProduct(action);
+      editProduct();
       break;
     case 'evidence':
       evidence(p);
@@ -445,24 +378,12 @@ async function act(action, el) {
       await persist();
       go('compare');
       break;
-    case 'demo':
-    case 'actual':
-      activeTab = action;
-      storeFilter = '';
-      render();
-      break;
     case 'detail':
       details(p, el.dataset.id);
       break;
     case 'import':
       importBox();
       break;
-    case 'sample': {
-      const res = await fetch('/samples/store_sales.csv');
-      if (!res.ok) throw Error('无法读取仓库样例。');
-      loadCsv(await res.text());
-      break;
-    }
     case 'apply-import': {
       if (!preview) return;
       const batch = preview,
@@ -490,7 +411,6 @@ async function act(action, el) {
         items.set(r.id, { ...r, at, batchId, history });
       }
       p.records = [...items.values()];
-      activeTab = batch.every((r) => r.demo) ? 'demo' : 'actual';
       storeFilter = '';
       await persist();
       render('review');
@@ -508,19 +428,8 @@ document.addEventListener('click', (e) => {
 document.addEventListener('input', (e) => {
   if (e.target.closest('#article-use')) refreshArticleInputs(e.target.form);
   if (e.target.closest('#article-form')) {
-    const form = e.target.form;
-    if (
-      e.target.name === 'text' &&
-      articleDraft.text === changshaExample.text &&
-      e.target.value !== changshaExample.text
-    ) {
-      if (form.source.value === changshaExample.source) form.source.value = '';
-      if (form.url.value === changshaExample.url) form.url.value = '';
-    }
-    const v = Object.fromEntries(new FormData(form));
-    articleDraft = { text: v.text, source: v.source, url: v.url };
+    articleDraft = Object.fromEntries(new FormData(e.target.form));
   }
-  if (e.target.id === 'description') draft = e.target.value;
   if (e.target.id === 'qty') {
     try {
       current().qty = PP.quantity(e.target.value);
@@ -548,15 +457,10 @@ document.addEventListener('change', async (e) => {
     if (e.target.id === 'article-choice') {
       analysis.selection = '已按你选定的原文报价换算。';
       selectedQuote = e.target.value === '' ? null : Number(e.target.value);
-      articleName = analysis.rows[selectedQuote]?.product || '';
       articleCost = '';
       articleGrams = '';
       render('report');
       return;
-    }
-    if (e.target.name === 'stage' || e.target.name === 'channel') {
-      db.profile[e.target.name] = e.target.value;
-      await persist();
     }
     if (e.target.name === 'base') {
       current().base = Number(e.target.value);
@@ -615,13 +519,8 @@ document.addEventListener('submit', async (e) => {
         prices = [PP.money(v.a), PP.money(v.b)];
       if (!name || prices[0] === prices[1] || prices.includes(0))
         throw Error('请填写商品名称和两个不同的正数售价。');
-      const product =
-        form.dataset.edit === 'true' ? p : { id: id(), base: 0, qty: 15, records: [], plans: [] };
-      Object.assign(product, { name, cost, prices });
-      if (form.dataset.edit !== 'true') db.products.push(product);
-      db.current = product.id;
+      Object.assign(p, { name, cost, prices });
       await persist();
-      draft = '';
       modal.close();
       go('compare');
     }
@@ -629,7 +528,6 @@ document.addEventListener('submit', async (e) => {
       const { cost, prices, base, qty } = p;
       p.plans.push({ price: prices[Number(v.plan)], cost, prices: [...prices], base, qty, at: stamp() });
       await persist();
-      activeTab = 'actual';
       storeFilter = '';
       go('review');
       notify('试卖价已保存');
@@ -660,7 +558,6 @@ document.addEventListener('submit', async (e) => {
         at: stamp(),
       });
       await persist();
-      activeTab = 'actual';
       storeFilter = '';
       render();
       notify('实际记录已保存');
@@ -685,21 +582,6 @@ window.addEventListener('hashchange', () => {
     revision = data.rev;
     db = data.data || initial();
     render();
-    aiCall('status')
-      .then((state) => {
-        if (
-          (!state.model || (state.provider === 'openai' && !state.hasKey)) &&
-          !modal.open &&
-          !sessionStorage.getItem('model-guide')
-        ) {
-          sessionStorage.setItem('model-guide', '1');
-          dialog(
-            '配置商品识别模型',
-            `<p class="muted">连接本机 Ollama 或 OpenAI，识别新品描述中的商品和价格。</p>${button('model-settings', '去配置', 'primary')} ${button('example-extract', '先体验示例', 'secondary')}${errLine}`,
-          );
-        }
-      })
-      .catch(issue);
   } catch (e) {
     main.textContent = '无法打开本机工作台。' + e.message;
   }

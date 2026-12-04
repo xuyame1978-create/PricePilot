@@ -35,4 +35,14 @@ const relabeled = applyLabels(
 assert.equal(relabeled[1].cents, 100);
 assert.equal(relabeled[1].product, '蜂蜜小面包');
 assert.equal(relabeled[1].area, '');
-console.log('通过报道金额、计价单位、不可比样本和模型标注校验。');
+const mixed = readReport('羊毛围巾每条80元，帆布包每个50元。其他门店的盐面包每个6元。', '羊毛围巾');
+assert.deepEqual(
+  mixed.map((r) => [r.product, r.cents]),
+  [
+    ['羊毛围巾', 8000],
+    ['', 5000],
+    ['盐面包', 600],
+  ],
+);
+assert.equal(readReport('蓝牙耳机每副128元。', '蓝牙耳机')[0].unit, '副');
+console.log('通过报价单位、产品匹配、不可比样本和模型标注校验。');

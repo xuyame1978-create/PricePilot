@@ -1,7 +1,7 @@
 'use strict';
 // First isolate the original price clauses. Models may label evidence, but may
 // never supply the amount, denominator or calculated price.
-const piece = '(?:个|只|件|枚|块|条|杯|份|片|支|瓶|碗|袋|盒|本)';
+const piece = '(?:个|只|件|枚|块|条|杯|份|片|支|瓶|碗|袋|盒|本|双|副|台|套|包|箱|根|把|顶|张|盘|卷|罐|对)';
 const weight = '(?:公斤|千克|斤|克|kg|g)';
 const number = '(\\d+(?:\\.\\d{1,2})?)';
 const price = number + '\\s*元';
@@ -84,30 +84,33 @@ function breadNames(text) {
     ),
   ];
 }
-function readReport(text) {
+function readReport(text, target = '') {
+  function namedProduct(part) {
+    const names = breadNames(part);
+    if (target && part.includes(target)) names.push(target);
+    const distinct = [...new Set(names)].filter(
+      (name) => !names.some((other) => other !== name && other.includes(name)),
+    );
+    return distinct.length === 1 ? distinct[0] : '';
+  }
   const rows = [];
   const nonRmbContext = /港元|港币|美元|美金|日元|欧元|台币|香港|澳门|台湾|HK\$|USD|€|\$/i.test(text);
-  const known = breadNames(text);
-  let previous = '';
   for (const sentence of text
     .split(/[。！!？?；;\n]+/)
     .map((s) => s.trim())
     .filter(Boolean)) {
-    const names = breadNames(sentence);
-    if (names.length === 1) previous = names[0];
+    let subject = '';
     for (const clause of sentence
       .split(/[,，、]/)
       .map((s) => s.trim())
-      .filter((s) => /\d/.test(s) && /元|港币|美元|HK\$/i.test(s))) {
-      const local = breadNames(clause);
-      const product =
-        local.length === 1
-          ? local[0]
-          : names.length === 1
-            ? names[0]
-            : known.length === 1
-              ? known[0]
-              : previous;
+      .filter(Boolean)) {
+      const named = namedProduct(clause);
+      if (named) subject = named;
+      if (!/\d/.test(clause) || !/元|港币|美元|HK\$/i.test(clause)) continue;
+      // A price-only follow-up may refer to the previous subject in this sentence.
+      const follows = /^(?:每|单买|按|也可|可称重|售价|挂牌|零售价|标价|价格|\d)/.test(clause);
+      const product = named || (follows ? subject : '');
+      if (!product) subject = '';
       const item =
         nonRmbContext && !/人民币|RMB|CNY/i.test(sentence)
           ? { kind: 'other', label: '含外币，人民币口径待确认' }
@@ -128,7 +131,8 @@ function applyLabels(rows, labels, text) {
   return rows.map((r, i) => {
     const a = annotations.find((x) => x && x.index === i);
     if (!a) return r;
-    const product = grounded(a.product, text);
+    const named = grounded(a.product, text);
+    const product = r.product && !named.includes(r.product) ? r.product : named;
     const area = grounded(a.area, text);
     const date = grounded(a.date, text);
     if (a.exclude === true && ['piece', 'weight'].includes(r.kind))

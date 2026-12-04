@@ -266,6 +266,29 @@ nav a[aria-current]:after {
   border-radius: var(--radius);
   background: white;
 }
+.intake {
+  max-width: 740px;
+}
+.intake form {
+  padding: clamp(20px, 4vw, 40px);
+}
+.intake form > .field {
+  margin-bottom: 20px;
+}
+.intake form > details {
+  margin: 8px 0 22px;
+}
+.intake form > details summary {
+  cursor: pointer;
+  color: var(--green);
+}
+.intake form > .primary {
+  min-width: 180px;
+}
+.intake .article-progress:empty,
+.intake .error:empty {
+  display: none;
+}
 .article-sheet textarea {
   width: 100%;
   resize: vertical;

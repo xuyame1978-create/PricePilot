@@ -1,6 +1,5 @@
 'use strict';
 const PP = (() => {
-  const example = '我的帆布笔袋每件成本 13.30 元，想比较 19 元和 29 元';
   function money(value, label = '金额', max = 1000000) {
     const s = String(value).trim();
     if (!/^\d+(?:\.\d{1,2})?$/.test(s) || Number(s) > max)
@@ -25,21 +24,27 @@ const PP = (() => {
   }
   const cash = (cents) => (cents / 100).toFixed(2);
   const compact = (cents) => cash(cents).replace(/\.00$/, '');
-  function extract(raw) {
-    const s = raw.normalize('NFKC').trim();
-    const costMatch =
-      /(?:单件变动成本|单位成本|成本)(?:为|是|价)?\s*[:：¥￥]?\s*(\d+(?:\.\d{1,2})?)(?![\d.])/.exec(s);
-    const head = costMatch ? s.slice(0, costMatch.index) : s.split(/[,，。;；]/)[0];
-    const name = head
-      .replace(/^(?:我的|这款|这件|这个|我想给|我想为|给)/, '')
-      .replace(/(?:[,，\s]*(?:每件|单件|每个|每只|的))?[,，\s]*$/, '')
-      .trim();
-    const tail = costMatch ? s.slice(costMatch.index + costMatch[0].length) : s;
-    const pair =
-      /(?:比较|售价|定价|卖|试价|价格)\s*[:：为]?\s*[¥￥]?\s*(\d+(?:\.\d{1,2})?)\s*(?:元|块钱|块)?\s*(?:还是|或者|或|和|与|、|\/|对比|跟)\s*[¥￥]?\s*(\d+(?:\.\d{1,2})?)(?![\d.])/.exec(
-        tail,
-      );
-    return { name, cost: costMatch?.[1] || '', a: pair?.[1] || '', b: pair?.[2] || '' };
+  function productMatch(row, product) {
+    const normalize = (text) =>
+      String(text || '')
+        .normalize('NFKC')
+        .replace(/\s+/g, '')
+        .toLowerCase();
+    const target = normalize(product),
+      found = normalize(row.product),
+      quote = normalize(row.quote);
+    if (!target) return 'different';
+    if (found) {
+      if (target === found) return 'exact';
+      return target.includes(found) || found.includes(target) ? 'confirm' : 'different';
+    }
+    if (quote.includes(target)) return 'exact';
+    if (
+      normalize(row.context).includes(target) ||
+      /^(?:挂牌价|零售价|售价|单价|标价|每|按|称重|单买|\d)/.test(quote)
+    )
+      return 'confirm';
+    return 'different';
   }
   function trial(p) {
     const unit = p.prices.map((price) => price - p.cost);
@@ -90,8 +95,7 @@ const PP = (() => {
   }
   function salesCsv(text, product) {
     const [header, ...rows] = csvRows(text);
-    if (header?.includes('listed_price'))
-      throw Error('这是挂牌观察表，只能说明开价。请使用门店收银汇总表。');
+    if (header?.includes('listed_price')) throw Error('这是挂牌观察表，只能说明开价。请使用门店收银汇总表。');
     const keys =
       'source_name,collected_at,store_id,business_date,product_id,product_name,currency,unit_list_price,units_sold,discount_total,refund_total,net_item_revenue,variable_cost_total,is_simulated'.split(
         ',',
@@ -112,8 +116,8 @@ const PP = (() => {
         if (!/(Z|[+-]\d\d:\d\d)$/.test(r.collected_at) || !Number.isFinite(Date.parse(r.collected_at)))
           throw Error('采集时间须包含时区。');
         if (!/^(?:true|false)$/.test(r.is_simulated)) throw Error('模拟标记须为 true 或 false。');
-        const demo = r.is_simulated === 'true',
-          list = money(r.unit_list_price),
+        if (r.is_simulated === 'true') throw Error('此行标记为模拟记录，请仅导入实际成交数据。');
+        const list = money(r.unit_list_price),
           units = quantity(r.units_sold);
         const discount = money(r.discount_total, '优惠', 1e11),
           refund = money(r.refund_total, '退款', 1e11);
@@ -121,12 +125,12 @@ const PP = (() => {
           cost = money(r.variable_cost_total, '变动成本', 1e11);
         if (list * units - discount - refund !== net)
           throw Error('标价 × 件数 − 优惠 − 退款与净销售额不符。');
-        const id = JSON.stringify([demo, r.store_id, date, r.product_id, r.currency, list]);
+        const id = JSON.stringify([false, r.store_id, date, r.product_id, r.currency, list]);
         if (result.has(id)) throw Error('表内有重复汇总项，请保留一个版本。');
         result.set(id, {
           id,
           kind: 'csv',
-          demo,
+          demo: false,
           date,
           store: r.store_id,
           sku: r.product_id,
@@ -145,5 +149,5 @@ const PP = (() => {
     });
     return [...result.values()];
   }
-  return { example, money, quantity, dateCheck, cash, compact, extract, trial, salesCsv };
+  return { money, quantity, dateCheck, cash, compact, productMatch, trial, salesCsv };
 })();
