@@ -108,7 +108,8 @@ internal sealed class Workbench : Form
         string root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", ".."));
         if (!File.Exists(Path.Combine(root, "server.js")))
             throw new IOException("缺少 server.js，请从仓库目录重新安装桌面入口。");
-        var start = new ProcessStartInfo("node.exe", "server.js");
+        string bundledNode = Path.Combine(root, "runtime", "node.exe");
+        var start = new ProcessStartInfo(File.Exists(bundledNode) ? bundledNode : "node.exe", "server.js");
         start.WorkingDirectory = root;
         start.UseShellExecute = false;
         start.CreateNoWindow = true;

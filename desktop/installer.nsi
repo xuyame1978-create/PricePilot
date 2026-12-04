@@ -1,0 +1,96 @@
+Unicode true
+RequestExecutionLevel user
+!include "MUI2.nsh"
+!include "x64.nsh"
+!include "LogicLib.nsh"
+
+Name "PricePilot 价有据"
+OutFile "${OUTPUT}"
+InstallDir "$LOCALAPPDATA\Programs\PricePilot"
+Icon "${DESKTOP_BUILD}\PricePilot.ico"
+SetCompressor /SOLID lzma
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey "ProductName" "PricePilot 价有据"
+VIAddVersionKey "FileDescription" "PricePilot Windows x64 安装包"
+VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "ProductVersion" "${VERSION}"
+VIAddVersionKey "LegalCopyright" "PricePilot contributors"
+
+!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PricePilot"
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_RUN "$INSTDIR\build\desktop\PricePilot.exe"
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "SimpChinese"
+
+Function .onInit
+  ${IfNot} ${RunningX64}
+    MessageBox MB_ICONSTOP "请使用 64 位 Windows 安装 PricePilot。"
+    Abort
+  ${EndIf}
+FunctionEnd
+
+; Both sections use the same explicit application file list. User workspaces
+; and model settings are never included or removed.
+!macro PayloadFiles action
+  !insertmacro ${action} "" "${ROOT}" "server.js"
+  !insertmacro ${action} "" "${ROOT}" "ai.js"
+  !insertmacro ${action} "web" "${ROOT}\web" "index.html"
+  !insertmacro ${action} "web" "${ROOT}\web" "style.css"
+  !insertmacro ${action} "web" "${ROOT}\web" "app.js"
+  !insertmacro ${action} "web" "${ROOT}\web" "model.js"
+  !insertmacro ${action} "web" "${ROOT}\web" "ai-ui.js"
+  !insertmacro ${action} "web\assets" "${ROOT}\web\assets" "pouch-portrait.jpg"
+  !insertmacro ${action} "web\assets" "${ROOT}\web\assets" "pouch-wide.jpg"
+  !insertmacro ${action} "data\samples" "${ROOT}\data\samples" "store_sales.csv"
+  !insertmacro ${action} "data\samples" "${ROOT}\data\samples" "listing_observations.csv"
+  !insertmacro ${action} "build\desktop" "${DESKTOP_BUILD}" "PricePilot.exe"
+  !insertmacro ${action} "build\desktop" "${DESKTOP_BUILD}" "Microsoft.Web.WebView2.Core.dll"
+  !insertmacro ${action} "build\desktop" "${DESKTOP_BUILD}" "Microsoft.Web.WebView2.WinForms.dll"
+  !insertmacro ${action} "build\desktop" "${DESKTOP_BUILD}" "WebView2Loader.dll"
+  !insertmacro ${action} "build\desktop" "${DESKTOP_BUILD}" "NOTICE.txt"
+  !insertmacro ${action} "build\desktop" "${DESKTOP_BUILD}" "LICENSE.txt"
+  !insertmacro ${action} "runtime" "${NODE_BUILD}" "node.exe"
+  !insertmacro ${action} "runtime" "${NODE_BUILD}" "LICENSE"
+!macroend
+
+!macro InstallOne folder source filename
+  SetOutPath "$INSTDIR\${folder}"
+  File "${source}\${filename}"
+!macroend
+!macro RemoveOne folder source filename
+  Delete "$INSTDIR\${folder}\${filename}"
+!macroend
+
+Section "PricePilot"
+  SetShellVarContext current
+  !insertmacro PayloadFiles InstallOne
+  SetOutPath "$INSTDIR\build\desktop"
+  CreateShortcut "$DESKTOP\PricePilot 价有据.lnk" "$INSTDIR\build\desktop\PricePilot.exe"
+  WriteUninstaller "$INSTDIR\Uninstall.exe"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "PricePilot 价有据"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\build\desktop\PricePilot.exe"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
+  WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
+SectionEnd
+
+Section "Uninstall"
+  SetShellVarContext current
+  !insertmacro PayloadFiles RemoveOne
+  Delete "$DESKTOP\PricePilot 价有据.lnk"
+  Delete "$INSTDIR\Uninstall.exe"
+  DeleteRegKey HKCU "${UNINSTALL_KEY}"
+  RMDir "$INSTDIR\build\desktop"
+  RMDir "$INSTDIR\build"
+  RMDir "$INSTDIR\data\samples"
+  RMDir "$INSTDIR\data"
+  RMDir "$INSTDIR\web\assets"
+  RMDir "$INSTDIR\web"
+  RMDir "$INSTDIR\runtime"
+  RMDir "$INSTDIR"
+SectionEnd

@@ -1,6 +1,7 @@
-﻿$ErrorActionPreference = 'Stop'
+﻿param([string]$OutputDirectory, [switch]$BuildOnly)
+$ErrorActionPreference = 'Stop'
 $projectDir = Split-Path -Parent $PSScriptRoot
-$dest = Join-Path $projectDir 'build\desktop'
+$dest = if ($OutputDirectory) { $OutputDirectory } else { Join-Path $projectDir 'build\desktop' }
 $null = New-Item -ItemType Directory -Force -Path $dest
 
 $version = '1.0.2903.40'
@@ -51,6 +52,7 @@ $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $program = Join-Path $dest 'PricePilot.exe'
 & $compiler /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$program" "/win32icon:$iconFile" "/win32manifest:$PSScriptRoot\PricePilot.manifest" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "/reference:$dest\Microsoft.Web.WebView2.Core.dll" "/reference:$dest\Microsoft.Web.WebView2.WinForms.dll" "$PSScriptRoot\PricePilot.cs"
 if ($LASTEXITCODE -ne 0) { throw '桌面应用编译失败。' }
+if ($BuildOnly) { return }
 
 $desktopDir = [Environment]::GetFolderPath('DesktopDirectory')
 $linkPath = Join-Path $desktopDir 'PricePilot 价有据.lnk'

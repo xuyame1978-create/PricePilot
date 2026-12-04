@@ -6,6 +6,10 @@ T032「新品定价卖 19 还是 29？」参赛项目。目标是帮线上、线
 
 ### 桌面应用
 
+从 [GitHub Releases](https://github.com/xuyame1978-create/PricePilot/releases/latest) 下载名称以 `windows-x64-setup.exe` 结尾的安装包，双击安装到当前 Windows 用户，再从桌面打开「PricePilot 价有据」。安装包内含 Node.js。使用 64 位 Windows 10/11、.NET Framework 4.8 和 Microsoft Edge WebView2 运行时。
+
+同一用户覆盖安装后会继续使用安装目录中的 `private/workbench`。从源码版首次切换到安装版时，如需沿用已有账本，请先退出源码版并停止其本机服务，将原来的 `private/workbench` 复制到新安装目录（默认 `%LOCALAPPDATA%\Programs\PricePilot`）后再启动。
+
 双击桌面的 **PricePilot 价有据** 即可进入独立窗口。桌面版自动连接或启动本机定价服务，和浏览器入口共用同一份商品、试卖计划及收银记录。再次双击快捷方式会唤回已有窗口。
 
 在另一台 64 位 Windows 电脑上使用时，保留仓库目录结构，准备 Node.js 14.18 或以上、.NET Framework 4.8 和 Microsoft Edge WebView2 运行时。在仓库根目录运行以下命令，生成桌面程序和当前用户的快捷方式。首次构建会从 NuGet 下载并校验 WebView2 SDK，日常启动可离线使用。
@@ -73,6 +77,16 @@ node server.js --open
 李书赫负责数据采集与质量验证。当前可以评审字段和样例。下一次数据交付应附一份可运行的采集演示，记录真实来源、采集时间、样本数、异常处理和复现步骤。获得真实样本后，应先确认哪些字段允许公开。
 
 ## 本地资料与发布
+
+每个完成的版本都要在 GitHub Releases 提供对应版本的 Windows x64 安装包与 `SHA256SUMS.txt`。发布人员在装有 NSIS 3、Git、GitHub CLI 的 Windows 机器上操作，先提交并推送源码到主分支，再执行下面的步骤（将示例版本号、发布说明路径换成本次实际值）。
+
+```powershell
+.\desktop\package.ps1 -Version 0.1.0
+# 试装 build\release\0.1.0 中的 setup.exe，检查快捷方式、定价工作台和本机服务。
+.\desktop\publish.ps1 -Version 0.1.0 -NotesFile C:\Temp\PricePilot-release-notes.md
+```
+
+可用 `-MakeNsis` 指定 `makensis.exe` 的路径。发布脚本核对远程提交和安装包摘要，上传草稿附件并下载回验，再公开该版本和标签。依赖或网络失败时，先核对草稿状态，保留相同提交与已验收的安装包后继续。
 
 真实订单、收银明细、采购表和授权文件存入本地 `private/`。开发密钥通过本地环境配置。Git 忽略规则已覆盖这些约定位置。
 
