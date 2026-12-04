@@ -37,11 +37,13 @@ FunctionEnd
 !macro PayloadFiles action
   !insertmacro ${action} "" "${ROOT}" "server.js"
   !insertmacro ${action} "" "${ROOT}" "ai.js"
+  !insertmacro ${action} "" "${ROOT}" "report.js"
   !insertmacro ${action} "web" "${ROOT}\web" "index.html"
   !insertmacro ${action} "web" "${ROOT}\web" "style.css"
   !insertmacro ${action} "web" "${ROOT}\web" "app.js"
   !insertmacro ${action} "web" "${ROOT}\web" "model.js"
   !insertmacro ${action} "web" "${ROOT}\web" "ai-ui.js"
+  !insertmacro ${action} "web" "${ROOT}\web" "report-ui.js"
   !insertmacro ${action} "web\assets" "${ROOT}\web\assets" "pouch-portrait.jpg"
   !insertmacro ${action} "web\assets" "${ROOT}\web\assets" "pouch-wide.jpg"
   !insertmacro ${action} "data\samples" "${ROOT}\data\samples" "store_sales.csv"

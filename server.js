@@ -12,6 +12,7 @@ const routes = {
   '/': 'web/index.html',
   '/app.js': 'web/app.js',
   '/ai-ui.js': 'web/ai-ui.js',
+  '/report-ui.js': 'web/report-ui.js',
   '/model.js': 'web/model.js',
   '/style.css': 'web/style.css',
   '/assets/pouch-portrait.jpg': 'web/assets/pouch-portrait.jpg',
@@ -61,7 +62,8 @@ const server = http.createServer(async (req, res) => {
       let size = 0;
       for await (const chunk of req) {
         size += chunk.length;
-        if (size > 16384) return send(413, { error: '请求过大。' });
+        if (size > (req.url === '/api/ai/report' ? 73728 : 16384))
+          return send(413, { error: '请求过大。' });
         chunks.push(chunk);
       }
       try {

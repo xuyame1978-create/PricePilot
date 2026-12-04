@@ -142,7 +142,17 @@ internal sealed class Workbench : Form
                 args.Cancel = !Uri.TryCreate(args.Uri, UriKind.Absolute, out uri)
                            || uri.GetLeftPart(UriPartial.Authority) != Origin;
             };
-            view.CoreWebView2.NewWindowRequested += (sender, args) => args.Handled = true;
+            view.CoreWebView2.NewWindowRequested += (sender, args) =>
+            {
+                args.Handled = true;
+                Uri source;
+                if (args.IsUserInitiated && Uri.TryCreate(args.Uri, UriKind.Absolute, out source)
+                    && (source.Scheme == Uri.UriSchemeHttps || source.Scheme == Uri.UriSchemeHttp))
+                {
+                    try { Process.Start(new ProcessStartInfo(source.AbsoluteUri) { UseShellExecute = true }); }
+                    catch (System.ComponentModel.Win32Exception) { MessageBox.Show(this, source.AbsoluteUri, "报道来源"); }
+                }
+            };
             view.CoreWebView2.NavigationCompleted += (sender, args) =>
             {
                 if (args.IsSuccess) { status.Hide(); ResizeWorkbench(); view.BringToFront(); view.Focus(); }

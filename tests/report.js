@@ -1,0 +1,38 @@
+'use strict';
+const assert = require('assert').strict;
+const { readReport, applyLabels } = require('../report');
+const row = (s) => readReport(s)[0];
+const sample = readReport(
+  '南北特茶点店的蜂蜜小面包9.9元约10个。附近另一家店的蜂蜜小面包按个卖1元1个，也可称重买，17.96元一公斤。一位顾客花约4元买到6个。',
+);
+assert.deepEqual(
+  sample.map((r) => r.kind),
+  ['pack', 'piece', 'weight', 'other'],
+);
+assert.equal(sample[1].cents, 100);
+assert.equal(sample[0].approx, true);
+assert.equal(sample[2].grams, 1000);
+assert.equal(sample[2].cents, 1796);
+assert.equal(row('荷花池的蜂蜜小面包1元/个。').kind, 'piece');
+assert.equal(row('面包每斤卖8.98元。').grams, 500);
+assert.equal(row('面包8.98元/500克。').grams, 500);
+for (const text of [
+  '面包券后1元/个。',
+  '面包成本1元/个。',
+  '面包-1元/个。',
+  '面包1.001元/个。',
+  '香港的面包1元/个。',
+  '面包1至2元/个。',
+  '一位顾客花4元买到6个。',
+])
+  assert.equal(row(text).kind, 'other', text);
+assert.deepEqual(readReport('老板说附近有好几家店卖得很好。'), []);
+const relabeled = applyLabels(
+  sample,
+  { rows: [{ index: 1, product: '虚构商品', cents: 500, area: '虚构地点' }] },
+  sample.map((r) => r.context).join('。'),
+);
+assert.equal(relabeled[1].cents, 100);
+assert.equal(relabeled[1].product, '蜂蜜小面包');
+assert.equal(relabeled[1].area, '');
+console.log('通过报道金额、计价单位、不可比样本和模型标注校验。');

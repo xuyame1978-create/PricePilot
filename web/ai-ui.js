@@ -21,7 +21,7 @@ async function modelSettings() {
     `<p class="muted">${state.model ? '当前使用 ' + esc(state.model) : '尚未配置模型'}。模型用于提取商品字段，定价由程序计算。</p>
     <form id="model-form"><label class="field"><span>模型服务</span><select name="provider"><option value="ollama">Ollama · 本机模型</option><option value="openai">OpenAI · GPT-5.6 及以上</option></select></label>
     <div id="cloud-options" hidden><label class="field"><span>OpenAI API 密钥</span><input type="password" name="key" autocomplete="off" placeholder="${state.hasKey ? '已配置，可留空' : '输入 API 密钥'}"></label>
-    <p class="footnote">密钥仅在服务运行期间保留，长期使用可设置 OPENAI_API_KEY。识别时仅将本次描述发给 OpenAI。</p></div>
+    <p class="footnote">密钥仅在服务运行期间保留，长期使用可设置 OPENAI_API_KEY。识别时会将本次输入的描述或报道正文发给 OpenAI。</p></div>
     <p id="local-address" class="footnote">连接本机 Ollama · 127.0.0.1:11434</p>
     <label class="field"><span>可用模型</span><select name="model"></select></label>${button('list-models', '刷新可用模型', 'secondary')}
     <p id="model-progress" role="status"></p>${errLine}<button class="primary wide">测试并启用</button></form>`,
