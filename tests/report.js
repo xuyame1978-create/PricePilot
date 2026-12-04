@@ -45,4 +45,18 @@ assert.deepEqual(
   ],
 );
 assert.equal(readReport('蓝牙耳机每副128元。', '蓝牙耳机')[0].unit, '副');
+const checked = applyLabels(
+  sample,
+  {
+    rows: [
+      { index: 2, exclude: true },
+      { index: 3, exclude: false },
+    ],
+  },
+  '',
+);
+assert.equal(checked[2].needsConfirmation, true);
+assert.equal(checked[2].kind, 'weight');
+assert.equal(checked[2].grams, 1000);
+assert.equal(checked[3].kind, 'other');
 console.log('通过报价单位、产品匹配、不可比样本和模型标注校验。');

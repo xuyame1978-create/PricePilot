@@ -136,7 +136,14 @@ function applyLabels(rows, labels, text) {
     const area = grounded(a.area, text);
     const date = grounded(a.date, text);
     if (a.exclude === true && ['piece', 'weight'].includes(r.kind))
-      return { ...r, product: product || r.product, area, date, kind: 'other', label: '可比条件待确认' };
+      return {
+        ...r,
+        product: product || r.product,
+        area,
+        date,
+        needsConfirmation: true,
+        label: '零售口径待确认',
+      };
     return { ...r, product: product || r.product, area, date };
   });
 }

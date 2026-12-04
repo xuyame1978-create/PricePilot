@@ -39,8 +39,8 @@ function articlePage() {
   const choices = matchingQuotes();
   const r = analysis.rows[selectedQuote];
   return `<section class="article-sheet"><div class="row"><a href="#home">返回首页</a>${button('article-edit', '修改产品或资料', 'secondary')}</div>
-    ${r ? `<div id="article-answer" aria-live="polite">${articleAnswer(r)}</div>` : `<h1>${choices.length ? '哪条报价适合你的产品？' : '还缺这款产品的零售报价'}</h1><p>${choices.length ? '请核对品名、规格和地区，选择可以用于本店产品的原文报价。' : '请点「修改产品或资料」，补充同款产品按件或按重量的人民币零售报价。'}</p>`}
-    ${choices.length > 1 || (choices.length && !r) ? `<label class="field"><span>参考报价</span><select id="article-choice"><option value="">请选择商品与报价</option>${choices.map(({ r: q, i }) => `<option value="${i}" ${selectedQuote === i ? 'selected' : ''}>${esc(q.product || '品名待确认')} · ${esc(q.area || '地点见原文')} · ${esc(q.quote)}</option>`).join('')}</select></label>` : ''}
+    ${r ? `<div id="article-answer" aria-live="polite">${articleAnswer(r)}</div>` : `<h1>${choices.length ? '哪条报价适合你的产品？' : '还缺这款产品的零售报价'}</h1><p>${choices.length ? '请核对品名、规格和地区。确认是同款的公开零售价后，选中对应原句继续。' : '请点「修改产品或资料」，补充同款产品按件或按重量的人民币零售报价。'}</p>`}
+    ${choices.length > 1 || (choices.length && !r) ? `<label class="field"><span>参考报价</span><select id="article-choice"><option value="">请选择商品与报价</option>${choices.map(({ r: q, i }) => `<option value="${i}" ${selectedQuote === i ? 'selected' : ''}>${q.needsConfirmation ? '需确认零售口径 · ' : ''}${esc(q.product || '品名待确认')} · ${esc(q.area || '地点见原文')} · ${esc(q.quote)}</option>`).join('')}</select></label>` : ''}
     ${
       r
         ? `<form id="article-use">${r.kind === 'weight' ? amountField('你家的一个有多少克？', 'grams', articleGrams, { min: 0.01, max: 1000000 }) : ''}
@@ -114,7 +114,7 @@ async function analyzeArticle(form, v) {
     analysis = result;
     articleCost = '';
     articleGrams = '';
-    const options = matchingQuotes().filter((o) => o.match === 'exact');
+    const options = matchingQuotes().filter((o) => o.match === 'exact' && !o.r.needsConfirmation);
     const pieces = options.filter(({ r }) => r.kind === 'piece');
     const ranked = pieces.length ? pieces : options;
     const specs = new Set(
@@ -151,7 +151,7 @@ async function analyzeArticle(form, v) {
 function reportReference(p) {
   const ref = p.report;
   return `<section class="panel"><h3>报道依据</h3><p>${esc(ref.product)} · ${fullPrice(ref.price)} / ${esc(ref.unit)}</p><blockquote>${esc(ref.quote)}</blockquote>
-    <p>${sourceHTML(ref)} · ${esc(ref.date)} · ${esc(ref.area || '商圈待核实')}</p>${ref.grams ? `<p>本店单件 ${ref.grams} 克，按 ${compact(ref.rate)} 元 / ${ref.rateGrams} 克换算。</p>` : ''}${ref.text ? `<details><summary>查看保存的报道原文</summary><p class="original-article">${esc(ref.text)}</p></details>` : ''}</section>`;
+    <p>${sourceHTML(ref)} · ${esc(ref.date)} · ${esc(ref.area || '商圈待核实')}</p>${ref.retailConfirmed ? '<p>店主已核对这条报价的零售口径。</p>' : ''}${ref.grams ? `<p>本店单件 ${ref.grams} 克，按 ${compact(ref.rate)} 元 / ${ref.rateGrams} 克换算。</p>` : ''}${ref.text ? `<details><summary>查看保存的报道原文</summary><p class="original-article">${esc(ref.text)}</p></details>` : ''}</section>`;
 }
 function singlePricePage(p) {
   return `<div class="article-sheet"><h1>${esc(p.name)}</h1><div class="article-price"><span>报道参考试卖价</span><h2>${compact(p.report.price)} 元 / ${esc(p.report.unit)}</h2>
@@ -180,6 +180,7 @@ async function useArticle(v) {
     rate: r.cents,
     rateGrams: r.grams || null,
     method: analysis.method,
+    retailConfirmed: !!r.needsConfirmation,
   };
   const p = {
     id: id(),
