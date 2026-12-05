@@ -17,6 +17,8 @@ const routes = {
   '/store-ui.js': 'web/store-ui.js',
   '/scenario-ui.js': 'web/scenario-ui.js',
   '/hcmp.js': 'web/hcmp.js',
+  '/profit-curve.js': 'web/profit-curve.js',
+  '/profit-ui.js': 'web/profit-ui.js',
   '/demand.js': 'web/demand.js',
   '/competition-ui.js': 'web/competition-ui.js',
   '/advisor-ui.js':'web/advisor-ui.js',

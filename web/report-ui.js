@@ -206,6 +206,7 @@ async function saveReportPlan(name,price,cost,ref,p){
   p.plans.push({ kind: 'report', price, cost, at: stamp(), ...(ref.demand?{demand:ref.demand}:{}), ...(ref.advisor?{advisor:ref.advisor}:{}) });
   db.current = p.id;
   if(ref.advisor && db.latestPricing?.decision===ref.advisor.decision){
+    if(db.latestPricing.curveSettings && !p.curveSettings)p.curveSettings=db.latestPricing.curveSettings;
     db.latestPricing.sourceId=p.id;db.latestPricing.saved=true;
   }
   if(productBoard(p))followBoard('product-'+p.id);

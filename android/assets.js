@@ -4,7 +4,7 @@ const path = require('path');
 const dest = process.argv[2];
 const root = path.dirname(__dirname);
 fs.mkdirSync(dest, { recursive: true });
-for (const file of ['model.js', 'demand.js','hcmp.js', 'competition-ui.js', 'photo.js', 'photo-ui.js', 'garment.js', 'garment-ui.js', 'ai-ui.js', 'advisor-ui.js', 'report-ui.js', 'store-ui.js', 'scenario-ui.js', 'app.js', 'style.css'])
+for (const file of ['model.js', 'demand.js','hcmp.js','profit-curve.js','profit-ui.js', 'competition-ui.js', 'photo.js', 'photo-ui.js', 'garment.js', 'garment-ui.js', 'ai-ui.js', 'advisor-ui.js', 'report-ui.js', 'store-ui.js', 'scenario-ui.js', 'app.js', 'style.css'])
   fs.copyFileSync(path.join(root, 'web', file), path.join(dest, file));
 const html = fs.readFileSync(path.join(root, 'web/index.html'), 'utf8')
   .replace('<script src="/ai-ui.js"', '<link rel="stylesheet" href="/phone.css" />\n    <script src="/phone.js" defer></script>\n    <script src="/ai-ui.js"');

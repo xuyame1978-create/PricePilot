@@ -31,11 +31,11 @@ function boardSources() {
   const sources=[];
   const r=db.latestPricing || conversation.result;
   const chat=advisorBoard(r,r?.facts.product,r?.decision.cost);
-  if(chat)sources.push({key:'chat',type:'最近定价对话',data:chat,owner:r});
-  if(db.scenarioBoard)sources.push({key:'draft',type:'独立试算',data:db.scenarioBoard,owner:db.scenarioBoard});
+  if(chat)sources.push({key:'chat',type:'最近定价对话',data:chat,owner:r,settingsOwner:db.products.find(p=>p.id===r.sourceId)||r});
+  if(db.scenarioBoard)sources.push({key:'draft',type:'独立试算',data:db.scenarioBoard,owner:db.scenarioBoard,settingsOwner:db.scenarioBoard});
   for(const p of db.products){
     const data=productBoard(p);
-    if(data)sources.push({key:'product-'+p.id,type:'商品账本',data,owner:p.garment || p.report?.advisor || p});
+    if(data)sources.push({key:'product-'+p.id,type:'商品账本',data,owner:p.garment || p.report?.advisor || p,settingsOwner:p});
   }
   return sources;
 }
@@ -44,8 +44,11 @@ function followBoard(key) {
   db.activeBoard=key;
 }
 async function syncAdvisorBoard(result) {
+  const last=db.latestPricing;
   db.latestPricing={facts:result.facts,decision:result.decision,model:result.model,warning:result.warning,demandInitialWarning:result.demandInitialWarning,sourceId:conversation.sourceId,competition:result.competition};
   db.resumeLatestPricing=true;
+  if(last?.facts?.product===result.facts.product && last.facts.serving===result.facts.serving && last.curveSettings)
+    db.latestPricing.curveSettings=last.curveSettings;
   followBoard('chat');
   if(page==='scenarios'){
     if(modal.open)modal.addEventListener('close',()=>{if(page==='scenarios')render('scenarios');},{once:true});
@@ -69,7 +72,7 @@ function boardForm(data) {
   const unit=esc(data?.unit||'件');
   return `<form id="scenario-form">
     ${field('商品名称','name',data?.name||'')}
-    <div class="api-grid">${amountField('试算库存（'+unit+'）','stock',data?.stock??'',{min:1,max:100000,step:1})}
+    <div class="api-grid">${amountField('试算库存（'+unit+'，选填）','stock',data?.stock??'',{min:1,max:100000,step:1,optional:true})}
     ${amountField('每'+unit+'已知变动成本（元）','cost',data?.cost!=null?cash(data.cost):'')}</div>
     ${field('候选售价（元，用顿号或空格分隔）','prices',data?data.prices.map(compact).join('、'):'')}
     ${amountField('成交手续费率（%，未知可留空）','fee',data?.feeBps==null?'':compact(data.feeBps),{optional:true,max:99.99})}
@@ -81,7 +84,7 @@ async function saveBoardInput(v) {
   if(!name)throw Error('请填写商品名称。');
   const prices=[...new Set(v.prices.normalize('NFKC').trim().split(/[\s、,，;；]+/).map(x=>PP.money(x,'候选售价')))].sort((a,b)=>a-b);
   if(prices.length>10 || prices.includes(0))throw Error('请填入 1 至 10 个大于零的候选售价。');
-  const data={name,stock:PP.quantity(v.stock,false),cost:PP.money(v.cost,'单件成本'),prices,
+  const data={name,stock:v.stock===''?null:PP.quantity(v.stock,false),cost:PP.money(v.cost,'单件成本'),prices,
     feeBps:v.fee.trim()===''?null:PP.money(v.fee,'手续费率',99.99)};
   const source=boardSources().find(s=>s.key===boardSource)?.data;
   if(source?.name===name){
@@ -90,6 +93,7 @@ async function saveBoardInput(v) {
     data.days=source.days;
     data.offers=source.offers;
     data.competition=boardSources().find(s=>s.key===boardSource)?.owner.competition;
+    data.curveSettings=boardSources().find(s=>s.key===boardSource)?.settingsOwner.curveSettings;
   }
   db.scenarioBoard=data;
   followBoard('draft');
@@ -121,8 +125,8 @@ function scenarioPage() {
   const sources=boardSources();
   const selected=sources.find(s=>s.key===(boardSource || db.activeBoard)) ||
     sources.find(s=>s.key==='chat') || sources.find(s=>s.key==='product-'+db.current) || sources[0];
-  const head='<h1>销量情景看板</h1>';
-  if(!selected)return `<section class="scenario-page">${head}<div class="board-box board-empty"><h2>建立一组销量试算</h2><p>填入库存、单件成本和候选售价，即可比较三种情景。</p>${button('board-edit','填写试算参数','primary')}</div></section>`;
+  const head='<h1>销量与利润看板</h1>';
+  if(!selected)return `<section class="scenario-page">${head}<div class="board-box board-empty"><h2>试算一款商品的利润曲线</h2><p>填入商品成本和售价，再给出两档销量假设，就能拖动售价比较。</p>${button('board-edit','填写试算参数','primary')}</div></section>`;
   boardSource=selected.key;
   const d=selected.data, unit=esc(d.unit||'件');
   const picker=sources.length>1?`<label class="board-picker">看板数据<select id="board-source">${sources.map(s=>`<option value="${esc(s.key)}" ${s.key===selected.key?'selected':''}>${esc(s.type)} · ${esc(s.data.name)}</option>`).join('')}</select></label>`:'';
@@ -134,10 +138,10 @@ function scenarioPage() {
     const complete=selected.key==='chat' && db.latestPricing
       ?`<form id="board-complete">${d.stock==null?amountField('这批有多少'+unit+'？','stock','',{min:1,max:100000,step:1}):''}${d.cost==null?amountField('每件已知变动成本（元）','cost',''):''}${errLine}<button class="primary">更新定价与看板</button></form>`
       :button('board-edit','填写缺少的参数','secondary');
-    return `<section class="scenario-page">${heading}${demandPanel(d.demand,d.unit,d.recommended,d.feeBps,d.cost,d.prices)}<div class="board-box"><h2>补充${missing}即可查看销量情景</h2>${complete}</div></section>`;
+    return `<section class="scenario-page">${heading}${profitPanel(selected)}${demandPanel(d.demand,d.unit,d.recommended,d.feeBps,d.cost,d.prices)}<div class="board-box"><h2>补充${missing}即可查看销量情景</h2>${complete}</div></section>`;
   }
   const rows=boardRows(d);
-  return `<section class="scenario-page">${heading}${demandPanel(d.demand,d.unit,d.recommended,d.feeBps,d.cost,d.prices)}${competitionPanel(selected)}
+  return `<section class="scenario-page">${heading}${profitPanel(selected)}${demandPanel(d.demand,d.unit,d.recommended,d.feeBps,d.cost,d.prices)}${competitionPanel(selected)}
     <div class="board-switch" role="group" aria-label="选择销量情景">${PP.salesAssumptions.map(({label,percent})=>`<button type="button" data-act="board-band" data-band="${label}" aria-pressed="${label===boardBand}"><span>${label}</span><small>${boardNumber.format(rows.find(r=>r.label===label).units)} ${unit} · ${percent}%</small></button>`).join('')}</div>
     <div id="board-plot" aria-live="polite">${boardChart(d,rows)}</div>
     <p class="board-assumption">销量按库存比例四舍五入到整${unit}。同一情景的各售价使用相同销量，实际需求待试卖验证。</p>

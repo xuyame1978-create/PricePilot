@@ -267,6 +267,7 @@ function render(dest) {
               ? compare(p)
               : review(p);
   main.className = 'page-' + page;
+  if(page==='scenarios')drawProfitPanel();
   if (window.pricePilotDesktop) window.pricePilotDesktop.showPage(page,nav,overview);
   if (page === 'price-compare' || page === 'price-api') loadComparisonPage(page);
   if(page==='home')checkAdvisorModel();
@@ -280,6 +281,7 @@ function refreshResult(p) {
   main.querySelector('.error').textContent = '';
 }
 async function act(action, el) {
+  if(action.startsWith('profit-'))return profitAction(action);
   if(action.startsWith('competition-'))return competitionAction(action,el);
   if(action.startsWith('board-'))return boardAction(action,el);
   const p = current();
@@ -452,6 +454,7 @@ document.addEventListener('click', (e) => {
   if (action) act(action, el).catch(issue);
 });
 document.addEventListener('input', (e) => {
+  if(e.target.id==='profit-slider'){selectProfitIndex(Number(e.target.value));return;}
   if(e.target.form?.id==='advisor-chat')chatDraft=e.target.value;
   if (e.target.form?.id==='garment-trial') updateTrial(e.target.form);
   if (e.target.closest('#article-use')) refreshArticleInputs(e.target.form);
@@ -484,6 +487,10 @@ document.addEventListener('change', async (e) => {
       return;
     }
     if (modal.open) return;
+    if(e.target.id==='profit-mode'){
+      Object.assign(profitSaved(currentProfitSource()),{id:e.target.value,price:null});
+      render('scenarios');return;
+    }
     if (e.target.id === 'board-source') openBoard(e.target.value);
     if (e.target.id === 'overview-store' || e.target.id === 'overview-period') {
       overviewStore = $('#overview-store').value;
@@ -515,6 +522,7 @@ document.addEventListener('submit', async (e) => {
     const v = Object.fromEntries(new FormData(form)),
       p = current();
     if (form.id === 'scenario-form') { await saveBoardInput(v);return; }
+    if(form.id==='profit-manual'||form.id==='profit-fixed-form'){await saveProfit(form,v);return;}
     if (form.id === 'competition-form') { await saveCompetition(form,v);return; }
     if (form.id === 'board-complete') {
       const latest=db.latestPricing.facts;

@@ -44,7 +44,7 @@ const HCMP = (() => {
     if (new Set(offers.map(q=>q.id)).size!==offers.length) throw Error('有重复的竞品，请先核对来源。');
     return offers;
   }
-  function evaluate(data, config) {
+  function evaluate(data, config, {frontier=true}={}) {
     if (!config || !validInt(config.reference,1,100000000) || !Array.isArray(config.groups) ||
         !config.groups.length || config.groups.length>4) throw Error('请填写参照价和至少一组顾客假设。');
     const {cost,stock,prices}=data, fee=data.feeBps??0;
@@ -88,7 +88,7 @@ const HCMP = (() => {
     });
     const feasible=rows.filter(row=>row.feasible);
     // All comparisons use the same three explicit directions. A tied plan stays eligible.
-    for (const row of rows) row.frontier=row.feasible && !feasible.some(other=>
+    if(frontier)for (const row of rows) row.frontier=row.feasible && !feasible.some(other=>
       other.expected_contribution>=row.expected_contribution && other.expected_sales>=row.expected_sales &&
       other.ending_inventory<=row.ending_inventory && (other.expected_contribution>row.expected_contribution ||
       other.expected_sales>row.expected_sales || other.ending_inventory<row.ending_inventory));
