@@ -12,7 +12,40 @@ assert.equal(expected(sample,10500).arc,-23/7);
 const withCost=C.build(data,{mode:'manual',manual,fixed:8000});
 assert.equal(withCost.top,32500);assert.deepEqual(withCost.winners,sample.winners);
 assert.throws(()=>C.build({...data,stock:5},{mode:'manual',manual}),/库存/);
-assert.equal(C.build(data).winners.length,0);
+const peakPrice=c=>c.rows[c.winners[0]].price;
+const near=(actual,target,tolerance=1e-8)=>assert(Math.abs(actual-target)<=tolerance,actual+' vs '+target);
+const indexed=C.build({...data,prices:[10000]});
+assert.equal(indexed.indexed,true);assert.equal(peakPrice(indexed),11000);
+const base=expected(indexed,10000),best=expected(indexed,11000);
+assert.equal(base.units,100);assert.equal(base.value,40);assert.equal(base.arc,-2);
+near(best.units,100*Math.exp(-.2));near(best.value,50*Math.exp(-.2));
+assert(indexed.rows[0].price<10000 && indexed.rows.at(-1).price>15000);
+for(let i=1;i<indexed.rows.length;i++){
+  const left=indexed.rows[i-1],right=indexed.rows[i];
+  assert(left.demand>right.demand);
+  if(right.price<=11000)assert(left.value<right.value);
+  if(left.price>=11000)assert(left.value>right.value);
+}
+const params={reference:10000,baseline:10,sensitivity:2};
+const amount=C.build(data,{parameters:params,fixed:5000});
+assert.equal(amount.indexed,false);assert.equal(peakPrice(amount),11000);
+near(amount.top,5000*10*Math.exp(-.2)-5000);
+assert.equal(peakPrice(C.build(data,{parameters:{...params,sensitivity:4}})),8500);
+assert.equal(peakPrice(C.build(data,{parameters:{...params,sensitivity:1}})),16000);
+const fee=C.build({...data,feeBps:200},{parameters:params});
+near(peakPrice(fee),6000/.98+5000,1);
+const capped=C.build({...data,stock:4},{parameters:params});
+near(peakPrice(capped),10000+5000*Math.log(10/4),1);
+assert.equal(expected(capped,10000).units,4);assert.equal(expected(capped,10000).demand,10);
+const indexedWithStock=C.build({...data,stock:4},{fixed:5000});
+assert.equal(indexedWithStock.fixed,null);assert.equal(indexedWithStock.top,indexed.top);
+for(const [stock,baseline] of [[0,10],[10,0]]){
+  const flat=C.build({...data,stock},{parameters:{...params,baseline},fixed:4000});
+  assert.equal(flat.top,-4000);assert.equal(flat.winners.length,flat.rows.length);
+}
+for(const invalid of [{reference:0},{baseline:-1},{sensitivity:0},{sensitivity:11}]){
+  assert.throws(()=>C.build(data,{parameters:invalid}));
+}
 assert.equal(C.build({...data,cost:null}),null);
 assert.throws(()=>C.manualPoints(200,1,100,2));
 const make=(n,price,qty,discount,waste)=>({kind:'manual',store:'甲店',date:'2026-12-0'+n,units:qty,net:price*qty-discount,
@@ -40,5 +73,5 @@ for(const price of data.prices){
   assert.equal(match.value,r.expected_contribution);assert.equal(match.units,r.expected_sales);
 }
 assert.equal(competitive.top,Math.max(...competitive.rows.map(r=>r.value)));
-const wide=C.build({...data,prices:[1,1999,100000000]});assert(wide.rows.length<1610);assert.equal(expected(wide,1999).price,1999);
+const wide=C.build({...data,prices:[1,1999,100000000]},{parameters:params});assert(wide.rows.length<1610);assert.equal(expected(wide,1999).price,1999);assert.equal(peakPrice(wide),11000);
 console.log('通过利润峰值、区间弹性、实收优惠、费率、报损、缺货筛选、固定分摊、零销量、库存和竞争模型回归。');

@@ -1384,6 +1384,13 @@ form > .wide {
 .curve-dot {position:absolute;transform:translate(-50%,-50%);width:10px;height:10px;border-radius:50%;background:white;border:2px solid var(--green)}
 .curve-dot.best {border-color:#92531d;background:#d99047;border-radius:2px;transform:translate(-50%,-50%) rotate(45deg);width:13px;height:13px}
 .curve-dot.current {background:var(--green);border-color:white;box-shadow:0 0 0 2px var(--green)}
+.profit-demand {display:grid;grid-template-columns:5.2em minmax(0,1fr);align-items:center;margin:10px 6px 0 0;color:#814d24}
+.profit-demand span {padding-right:8px;text-align:right;font-size:.82rem;overflow-wrap:anywhere}
+.profit-demand small {display:block;font-variant-numeric:tabular-nums}
+.profit-demand svg {width:100%;height:62px;border-bottom:1px solid var(--line)}
+.profit-demand path,.profit-demand line {fill:none;stroke:currentColor;vector-effect:non-scaling-stroke}
+.profit-demand path {stroke-width:2}.profit-demand line {stroke-dasharray:3 4}
+.inventory-scenarios > .board-switch {margin-top:12px}
 .profit-slider {margin-top:9px;display:grid;grid-template-columns:5.2em minmax(0,1fr);align-items:center}
 .profit-slider label {font-size:.9rem;color:var(--green);font-weight:600}
 #profit-slider {width:100%;height:30px;padding:0;margin:0;accent-color:var(--green);cursor:ew-resize}

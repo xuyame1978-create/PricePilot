@@ -63,7 +63,40 @@ const ProfitCurve=(()=>{
       return {price,units,contribution,arc:elasticity(a,b),arcFrom:a.price,arcTo:b.price,measured:measured?.n||0};
     });
   }
-  function build(data,{mode='preview',group,manual,config,fixed=null}={}){
+  function elasticityScenario(data,settings={}){
+    const reference=settings.reference??(positivePrice(data.recommended)?data.recommended:data.prices?.find(positivePrice));
+    const sensitivity=settings.sensitivity??2, baseline=settings.baseline??null;
+    if(!positivePrice(reference))throw Error('请提供一个大于零的基准售价。');
+    if(!Number.isFinite(sensitivity)||sensitivity<0.1||sensitivity>10)throw Error('基准价的需求弹性绝对值须为 0.1 至 10。');
+    if(baseline!==null && (!Number.isSafeInteger(baseline)||baseline<0||baseline>100000))throw Error('基准需求量须为 0 至 100000 的整数，未知可留空。');
+    const retention=1-(data.feeBps??0)/10000;
+    if(!(retention>0 && retention<=1))throw Error('请核对手续费率。');
+    const scale=reference/sensitivity;
+    // Q/Q0 = exp(-(p-p0)/scale). The unconstrained contribution peaks at
+    // cost/retention + scale. Below the stock crossover, sales are capped
+    // and contribution increases with price until demand equals stock.
+    const limit=baseline!==null?data.stock:null;
+    const crossover=limit>0 && baseline>0?reference+scale*Math.log(baseline/limit):0;
+    const optimum=Math.max(data.cost/retention+scale,crossover);
+    const clip=p=>Math.max(1,Math.min(100000000,p));
+    const allowedPeak=clip(optimum);
+    const prices=(data.prices||[]).filter(positivePrice);
+    const low=clip(Math.floor(Math.min(reference*.9,allowedPeak-scale*.85,...prices)));
+    const high=clip(Math.ceil(Math.max(reference+scale,allowedPeak+2*scale,...prices)));
+    const indexed=baseline===null;
+    const rows=grid(low,high,[...prices,reference,Math.floor(allowedPeak),Math.ceil(allowedPeak)]).map(price=>{
+      const ratio=Math.exp((reference-price)/scale);
+      const demand=indexed?100*ratio:baseline*ratio;
+      const units=limit==null?demand:Math.min(limit,demand);
+      const margin=price*retention-data.cost;
+      // With unknown volume, value is contribution as a percentage of
+      // reference revenue. It has no currency unit and needs no sales count.
+      const contribution=indexed?margin/reference*units:margin*units;
+      return {price,units,demand,contribution,arc:-price/scale};
+    });
+    return {rows,indexed,reference,sensitivity,baseline};
+  }
+  function build(data,{mode='elastic',group,manual,config,parameters,fixed=null}={}){
     if(!Number.isSafeInteger(data.cost)||data.cost<0)return null;
     if(fixed!==null && (!Number.isSafeInteger(fixed)||fixed<0))throw Error('请核对同一周期的固定成本分摊。');
     const observed=mode==='observed';
@@ -77,22 +110,30 @@ const ProfitCurve=(()=>{
       if(data.stock!=null && anchors.some(a=>a.units>data.stock))throw Error('本周期的销量假设不能超过试算库存。');
     }
     if(anchors.length)bounds=[anchors[0].price,anchors[anchors.length-1].price];
-    const prices=grid(...bounds,[...(data.prices||[]),data.recommended,...anchors.map(a=>a.price)]);
-    let rows;
-    if(mode==='competition'){
-      const result=competition.evaluate({...data,prices},config,{frontier:false});
-      rows=result.rows.map(r=>({price:r.price,units:r.expected_sales,contribution:r.expected_contribution}));
-      rows.forEach((r,i)=>{
-        const a=rows[Math.max(0,i-1)],b=rows[Math.min(rows.length-1,i+1)];
-        r.arc=elasticity(a,b);r.arcFrom=a.price;r.arcTo=b.price;
-      });
-    }else if(anchors.length)rows=between(prices,anchors,data,observed);
-    else rows=prices.map(price=>({price,units:null,contribution:math.priceContribution(price,data.cost,data.feeBps??0)}));
-    for(const r of rows)r.value=r.contribution-(mode==='preview'?0:(fixed??0));
+    let rows,model;
+    if(mode==='elastic'){
+      model=elasticityScenario(data,parameters);
+      rows=model.rows;
+      if(model.indexed)fixed=null;
+    }else {
+      const prices=grid(...bounds,[...(data.prices||[]),data.recommended,...anchors.map(a=>a.price)]);
+      if(mode==='competition'){
+        const result=competition.evaluate({...data,prices},config,{frontier:false});
+        rows=result.rows.map(r=>({price:r.price,units:r.expected_sales,contribution:r.expected_contribution}));
+        rows.forEach((r,i)=>{
+          const a=rows[Math.max(0,i-1)],b=rows[Math.min(rows.length-1,i+1)];
+          r.arc=elasticity(a,b);r.arcFrom=a.price;r.arcTo=b.price;
+        });
+      }else if(anchors.length)rows=between(prices,anchors,data,observed);
+      else throw Error('请选择需求依据。');
+    }
+    for(const r of rows)r.value=r.contribution-(fixed??0);
     const top=Math.max(...rows.map(r=>r.value)), bottom=Math.min(...rows.map(r=>r.value));
     // Keep all equally good prices (with a sub-cent numerical tolerance).
-    const winners=mode==='preview'?[]:rows.flatMap((r,i)=>Math.abs(r.value-top)<0.000001?[i]:[]);
-    return {rows,anchors,mode,fixed,top,bottom,winners};
+    const tolerance=mode==='elastic'?Math.abs(top)*Number.EPSILON*4:0.000001;
+    const winners=rows.flatMap((r,i)=>Math.abs(r.value-top)<=tolerance?[i]:[]);
+    return {rows,anchors,mode,fixed,top,bottom,winners,indexed:!!model?.indexed,
+      reference:model?.reference,sensitivity:model?.sensitivity,baseline:model?.baseline};
   }
   return {range,nearest,groups,manualPoints,build};
 })();

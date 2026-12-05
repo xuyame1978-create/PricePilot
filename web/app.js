@@ -522,7 +522,7 @@ document.addEventListener('submit', async (e) => {
     const v = Object.fromEntries(new FormData(form)),
       p = current();
     if (form.id === 'scenario-form') { await saveBoardInput(v);return; }
-    if(form.id==='profit-manual'||form.id==='profit-fixed-form'){await saveProfit(form,v);return;}
+    if(['profit-manual','profit-fixed-form','profit-elastic-form'].includes(form.id)){await saveProfit(form,v);return;}
     if (form.id === 'competition-form') { await saveCompetition(form,v);return; }
     if (form.id === 'board-complete') {
       const latest=db.latestPricing.facts;
