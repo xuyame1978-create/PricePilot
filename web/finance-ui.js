@@ -62,8 +62,9 @@ function interviewResult(c){
 function interviewModes(c){
   const {entry,a,book}=c;
   if(entry.step===0){
-    const summary=book.count?`账本中有 ${book.count} 条销售记录，净销售额 ${boardMoney(book.net)}。`:'账本里没有这个月、这个范围的销售记录。';
-    return `<div class="fi-ledger"><b>${summary}</b>${book.count?`<p>请核对是否包含该范围内全部商品、渠道和退款。</p><button type="button" class="secondary" data-act="fi-ledger">确认覆盖完整，采用账本金额</button>`:''}</div>
+    const excel=c.a.revenueMode!=='ledger'&&c.entry.sources?.revenue;
+    const summary=excel?'已从 Excel 填入本月净销售额 '+interviewValue(Finance.numeric('revenue',c.a.revenue))+'。':book.count?`账本中有 ${book.count} 条销售记录，净销售额 ${boardMoney(book.net)}。`:'账本里没有这个月、这个范围的销售记录。';
+    return `<div class="fi-ledger"><b>${summary}</b>${book.count?`<p>${excel?'商品账本另有 '+book.count+' 条记录，净销售额 '+boardMoney(book.net)+'。':''}请核对是否包含该范围内全部商品、渠道和退款。</p><button type="button" class="secondary" data-act="fi-ledger">确认覆盖完整，采用账本金额</button>`:''}</div>
       ${a.revenueMode==='ledger'?`<p>${a.ledgerStamp===book.stamp?'已确认使用账本':'账本已变化，请重新确认'}。 <button type="button" class="text" data-act="fi-manual">改为手填全店净销售额</button></p>`:''}`;
   }
   if(entry.step===1){
