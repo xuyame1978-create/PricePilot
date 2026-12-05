@@ -1,5 +1,6 @@
 'use strict';
-const { reviewMarket, garmentSources } = require('./market');
+const { reviewMarket, garmentSources, searchMarket } = require('./market');
+const {providerEvidence} = require('./quote-providers');
 const { readReport, applyLabels } = require('./report');
 const { productSpec } = require('./web/model');
 const { scopedRows } = require('./package-quotes');
@@ -25,8 +26,25 @@ function parseFields(text) {
   }
   return fields;
 }
-module.exports = function createService({ request, cloud, read, write, secretAction, fallbackKey, canRemember }) {
+module.exports = function createService({ request, cloud, read, write, secretAction, fallbackKey, canRemember, comparison }) {
   let sessionKey = '';
+  async function search(query,focus) {
+    if(focus || !comparison)return searchMarket(query,focus);
+    let group;
+    try { group=await comparison('lookup',{query}); }
+    catch(error) {
+      const web=await searchMarket(query);
+      return {...web,warning:'未完成接口比价。'+error.message};
+    }
+    const found=providerEvidence(productSpec(query),group);
+    if(found.rows.length)return {...found,online:true,observedAt:group.time,method:group.source,warning:group.warning};
+    try {
+      const web=await searchMarket(query);
+      return {...web,leads:found.leads,sources:[...found.sources,...web.sources],warning:group.warning};
+    } catch(error) {
+      return {...found,online:!!group.offers.length,observedAt:group.time,method:group.source,warning:[group.warning,error.message].filter(Boolean).join(' ')};
+    }
+  }
   async function modelText(provider, model, text, key, instructions, reportMode = false, image = null) {
     if (provider === 'ollama') {
       const answer = await request('http://127.0.0.1:11434/api/chat', {
@@ -73,7 +91,7 @@ module.exports = function createService({ request, cloud, read, write, secretAct
     const ready = saved.model && (saved.provider === 'ollama' || (saved.provider === 'openai' && hasKey));
     if (action === 'advisor') {
       const reader=ready ? async (instructions,prompt)=>modelText(saved.provider,saved.model,prompt,saved.provider==='openai'?await getKey():'',instructions,true) : null;
-      return require('./advisor').advise(input,reader,input.direct?'本机定价计算':saved.model);
+      return require('./advisor').advise(input,reader,input.direct?'本机定价计算':saved.model,search);
     }
     if (action === 'garment-photo') {
       if (!ready) throw Error('请先在「模型接入」启用能识图的模型。');
@@ -102,7 +120,7 @@ module.exports = function createService({ request, cloud, read, write, secretAct
       const result = await reviewMarket(input.product, ready ? async (instructions, prompt) => {
         if (saved.provider === 'openai' && !key) key = await getKey();
         return modelText(saved.provider, saved.model, prompt, key, instructions, true);
-      } : null);
+      } : null,search);
       result.method += result.decision ? ' · AI 核对 ' + saved.model :
         result.reviewError ? ' · ' + saved.model + ' 未完成核对，显示规则结果' : ' · 本机规则（未启用 AI）';
       return result;

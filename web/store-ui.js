@@ -50,7 +50,7 @@ function storeOverview(data = storeOverviewData()) {
     <p class="footnote">${esc(data.note)}</p></section></section>`;
 }
 
-const compareState = {settings:null, terms:['',''], groups:[], busy:false};
+const compareState = {settings:null, terms:['',''], channel:'auto', groups:[], busy:false};
 let comparisonView = 0;
 async function comparisonCall(action, body = {}) {
   const res = await workbenchFetch('/api/comparison/' + action, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -73,8 +73,14 @@ async function loadComparisonPage(dest) {
 function apiSettingsPage(s) {
   const input = (name,label,required=false) => `<label class="field"><span>${label}</span><input name="${name}" value="${esc(s[name])}" maxlength="160" ${required?'required':''}></label>`;
   const select = (name,label,options) => `<label class="field"><span>${label}</span><select name="${name}">${options.map(([v,n])=>`<option value="${v}" ${v===s[name]?'selected':''}>${n}</option>`).join('')}</select></label>`;
-  return `<section class="store-page api-page"><a href="#price-compare">← 商品比价</a><div class="store-head"><div><h1>比价 API 接入</h1><p>拿到服务商的商品查询接口后，按接口文档填写。设置保存在这台设备上。</p></div></div>
-    <form id="price-api-form" class="store-sheet"><h2>查询接口</h2>
+  return `<section class="store-page api-page"><a href="#price-compare">← 商品比价</a><div class="store-head"><div><h1>比价数据来源</h1><p>商品比价和新品定价共用这里的数据来源。</p></div></div>
+    <section class="store-sheet"><h2>现制饮品菜单</h2><p>可直接查询「咖啡奶茶喝什么」收录的多品牌菜单。每条附商品页、杯量和参考价，具体门店活动需到店核实。</p><a href="#price-compare">查饮品报价 →</a></section>
+    <form id="retail-api-form" class="store-sheet"><h2>电商跨平台比价 · 值得买</h2><p>${s.retail.configured?'已保存凭据，可试查权限。':'需向值得买申请「比价商品检索」权限。'} <a href="https://openapi.zhidemai.com/pages/rookie/1.新手指南.html" target="_blank" rel="noopener noreferrer">官方申请说明</a></p>
+    <div class="api-grid"><label class="field"><span>App Key</span><input name="appKey" value="${esc(s.retail.appKey)}" maxlength="200" autocomplete="off"></label>
+    <label class="field"><span>App Secret</span><input name="key" type="password" maxlength="512" autocomplete="new-password" placeholder="${s.retail.configured?'同一 App Key 可留空沿用':'填写值得买分配的密钥'}"></label></div>
+    <label class="field"><span>试查商品</span><input name="probe" maxlength="120" placeholder="填写商品名和包装规格"></label>
+    ${errLine}<div class="store-links"><button class="primary" value="test">保存并试查</button><button class="secondary" value="save">保存凭据</button>${s.retail.configured?'<button class="text" value="remove">移除凭据</button>':''}</div><p role="status"></p></form>
+    <form id="price-api-form" class="store-sheet"><h2>自有报价接口</h2><p>拥有其他商品或门店菜单查询接口时，可按提供方的说明填写。</p>
     <label class="field"><span>接口地址</span><input type="url" name="endpoint" value="${esc(s.endpoint)}" required maxlength="2000" autocomplete="off" placeholder="https://…"></label>
     <div class="api-grid">${select('method','请求方式',[['GET','GET · 查询参数'],['POST','POST · JSON 请求体']])}${input('parameter','商品关键词参数名',true)}</div>
     <h2>接口认证</h2><div class="api-grid">${select('auth','认证方式',[['bearer','Bearer Token'],['header','自定义请求头'],['query','密钥查询参数'],['none','无需密钥']])}${input('header','密钥请求头或参数名称')}</div>
@@ -83,6 +89,28 @@ function apiSettingsPage(s) {
     <div class="api-grid">${input('list','报价列表路径')}${input('title','商品名称字段',true)}${input('price','报价字段',true)}${select('scale','返回价格单位',[['major','主币单位（人民币为元）'],['hundredth','百分之一主币单位（人民币为分）']])}${input('shop','店铺字段')}${input('spec','规格字段')}${input('terms','优惠或会员条件字段')}${input('link','商品链接字段')}${input('currency','币种字段')}${input('defaultCurrency','未返回币种时使用',true)}</div></details>
     <label class="field"><span>试查商品（可选）</span><input name="probe" maxlength="120" placeholder="输入你要核对的真实商品名称"></label>
     ${errLine}<div class="store-links"><button class="primary" value="save">保存接口</button><button class="secondary" value="test">保存并试查</button></div></form></section>`;
+}
+async function saveRetail(form,values,action) {
+  const query=values.probe.trim();
+  if(action==='test' && !query)throw Error('请填写要试查的商品。');
+  const buttons=[...form.querySelectorAll('button')];
+  buttons.forEach(b=>b.disabled=true);
+  const status=form.querySelector('[role=status]');
+  status.textContent='';
+  try {
+    compareState.settings=await comparisonCall('save-retail',{...values,remove:action==='remove'});
+    form.elements.key.value='';
+    compareState.groups=[];compareState.busy=false;++searchSequence;
+    if(action==='test'){
+      status.textContent='已保存，正在向值得买验证查询权限…';
+      const found=await comparisonCall('retail',{query});
+      if(page!=='price-api' || !form.isConnected)return;
+      compareState.groups=[found];compareState.terms=[query,''];compareState.channel='retail';
+      notify('值得买已响应，返回 '+found.total+' 条报价');
+      go('price-compare');return;
+    }
+    if(page==='price-api' && form.isConnected){notify(action==='remove'?'已移除值得买凭据':'凭据已保存，查询权限尚未验证');await loadComparisonPage('price-api');}
+  } catch(e) {status.textContent='';throw e;} finally {buttons.forEach(b=>b.disabled=false);}
 }
 function updateAuthFields(form) {
   const auth = form.elements.auth.value;
@@ -111,28 +139,26 @@ async function saveComparison(form, values, test) {
   } finally { buttons.forEach(b=>b.disabled=false); }
 }
 function comparisonPage() {
-  const s = compareState.settings;
   const queryInput = (name,label,value,optional) => `<label class="field"><span>${label}</span><input name="${name}" list="store-products" value="${esc(value)}" maxlength="120" ${optional?'':'required'} placeholder="输入品名和规格，或选择账本商品"></label>`;
-  return `<section class="store-page"><div class="store-head"><div><h1>商品比价</h1><p>按商品核对不同店铺的规格、报价和购买条件。</p></div>${s.configured?'<a class="secondary link-btn" href="#price-api">管理接口</a>':''}</div>
-    ${s.configured ? `<section class="store-sheet"><p class="muted">报价来源 · ${esc(new URL(s.endpoint).host)}</p>
-    <form id="compare-search"><div class="api-grid">${queryInput('first','查询商品',compareState.terms[0],false)}${queryInput('second','对比商品（可选）',compareState.terms[1],true)}</div>
+  return `<section class="store-page"><div class="store-head"><div><h1>商品比价</h1><p>按商品核对品牌、平台、规格和购买条件。</p></div><a class="secondary link-btn" href="#price-api">管理比价接口</a></div>
+    <section class="store-sheet"><form id="compare-search"><label class="field"><span>查询范围</span><select name="channel">${[['auto','按商品自动选择'],['menu','现制饮品菜单'],['retail','电商平台报价']].map(([v,l])=>'<option value="'+v+'" '+(v===compareState.channel?'selected':'')+'>'+l+'</option>').join('')}</select></label><div class="api-grid">${queryInput('first','查询商品',compareState.terms[0],false)}${queryInput('second','对比商品（可选）',compareState.terms[1],true)}</div>
     <datalist id="store-products">${db.products.map(p=>`<option value="${esc(p.name)}"></option>`).join('')}</datalist>
     ${errLine}<button class="primary" ${compareState.busy?'disabled':''}>${compareState.busy?'正在查询…':'查询报价'}</button></form></section>
-    <div id="comparison-output" aria-live="polite">${compareResults()}</div>` :
-    `<section class="store-sheet store-empty"><h2>还没有接入比价服务</h2><p>等你选好服务商，填入接口地址和认证信息，就可以在这里查价。</p><a class="primary link-btn" href="#price-api">接入我的 API</a></section>`}</section>`;
+    <div id="comparison-output" aria-live="polite">${compareResults()}</div></section>`;
 }
 let searchSequence = 0;
-async function runComparison(first,second) {
+async function runComparison(first,second,channel='auto') {
   const terms = [first.trim(), second.trim()];
   if (!terms[0]) throw Error('请输入要查询的商品。');
   if (terms[0] === terms[1]) throw Error('两个查询内容相同。可以换一个商品或规格，也可以只查第一项。');
   const seq = ++searchSequence;
   compareState.terms = terms;
+  compareState.channel = channel;
   compareState.groups = [];
   compareState.busy = true;
   if (page === 'price-compare') main.innerHTML = comparisonPage();
   const result = await Promise.all(terms.filter(Boolean).map(async query => {
-    try { return await comparisonCall('search',{query}); }
+    try { return await comparisonCall('lookup',{query,channel,publicFallback:true}); }
     catch(e) { return {query,error:e.message}; }
   }));
   if (seq !== searchSequence) return;
@@ -157,7 +183,7 @@ function unitReference(offer) {
 function compareResults() {
   if (!compareState.groups.length) return '';
   return compareState.groups.map(g => `<section class="store-sheet"><h2>${esc(g.query)}</h2>${g.error ? `<p class="error" role="alert">${esc(g.error)}</p><a href="#price-api">检查接口设置</a>` :
-    `<p class="footnote">${esc(g.source)} · ${esc(new Date(g.time).toLocaleString('zh-CN'))} 查询 · 返回 ${g.total} 条${g.skipped ? `，${g.skipped} 条字段不完整` : ''}${g.total-g.skipped>40?'，展示前 40 条':''}</p>
-    ${g.offers.length ? `<div class="table-wrap"><table><thead><tr><th>商品 / 店铺</th><th>规格</th><th>接口报价</th><th>购买条件</th><th>来源</th></tr></thead><tbody>${g.offers.map(o=>`<tr><td><b>${esc(o.title)}</b><small>${esc(o.shop || '店铺未提供')}</small></td><td>${esc(o.spec || '待核对')}</td><td>${esc(o.currency)} ${esc(o.price.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:6}))}${unitReference(o)}</td><td>${esc(o.terms || '条件未提供')}</td><td>${o.link ? `<a href="${esc(o.link)}" target="_blank" rel="noopener noreferrer">商品页</a>` : '未提供链接'}</td></tr>`).join('')}</tbody></table></div><p class="footnote">按接口原顺序展示。请核对规格、币种和优惠资格；店铺实收以本店收银记录为准。</p>` :
-    '<p class="store-empty">接口已响应，未返回这个商品的报价。可以换一个品名或规格再查。</p>'}`}</section>`).join('');
+    `${g.warning?`<p role="status">${esc(g.warning)} <a href="#price-api">查看比价接口</a></p>`:''}<p class="footnote">${esc(g.source)} · ${esc(new Date(g.time).toLocaleString('zh-CN'))} 查询 · 返回 ${g.total} 条${g.skipped ? `，${g.skipped} 条字段不完整` : ''}</p>
+    ${g.offers.length ? `<div class="table-wrap"><table><thead><tr><th>商品 / 品牌或商家</th><th>规格</th><th>报价</th><th>购买条件</th><th>来源</th></tr></thead><tbody>${g.offers.map(o=>`<tr><td><b>${esc(o.title)}</b><small>${esc(o.shop || '商家未提供')}</small></td><td>${esc(o.spec || '待核对')}<small>${esc(o.relation || '')}</small></td><td>${esc(o.currency)} ${esc(o.price.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:6}))}${unitReference(o)}</td><td>${esc(o.terms || '条件未提供')}</td><td>${esc(o.source || g.source)}<small>${o.link ? `<a href="${esc(o.link)}" target="_blank" rel="noopener noreferrer">查看商品页</a>` : '未提供链接'}</small></td></tr>`).join('')}</tbody></table></div><p class="footnote">查询时间为本机读取时间。成交金额以实际收银记录为准。</p>` :
+    (g.warning?'':'<p class="store-empty">未返回这个商品的报价。可以换一个品名或规格再查。</p>')}`}</section>`).join('');
 }

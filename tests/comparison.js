@@ -1,9 +1,13 @@
 'use strict';
 const assert = require('assert').strict;
 const comparison = require('../comparison-service');
+const {signatureText,menuItem,providerEvidence,isDrink}=require('../quote-providers');
+const {productSpec}=require('../web/model');
+const crypto=require('crypto');
+const digest=(key,params)=>crypto.createHash('md5').update(key+params+key).digest('hex').toUpperCase();
 (async()=>{
   let settings = {}, reply, sent;
-  const service = comparison({read:()=>settings, write:s=>{settings=s;}, protect:async key=>'protected:'+key,
+  const service = comparison({read:()=>settings, write:s=>{settings=s;}, protect:async key=>'protected:'+key,sign:(secret,text)=>digest(secret.slice(10),text),
     request:async r=>{sent=r;return {status:200,raw:JSON.stringify(reply)};}});
   assert.equal((await service('settings')).configured,false);
   await assert.rejects(service('search',{query:'产品'}),/先接入/);
@@ -32,5 +36,35 @@ const comparison = require('../comparison-service');
   reply = {};
   await assert.rejects(service('search',{query:'错列表'}),/列表路径/);
   await assert.rejects(service('save',{endpoint:'http://example.com',auth:'none'}),/HTTPS/);
+  assert.equal(digest('88888888',signatureText({timestamp:'1480411125',app_key:'123456789',order_status:'1',page_size:'10',page:'1'})),
+    '27C4D45CE6F51B71493FC2B9AA80DB23');
+  const saved=await service('save-retail',{appKey:'example-app',key:'fixture-key'});
+  assert(saved.configured && saved.retail.configured && !JSON.stringify(saved).includes('fixture-key'));
+  await service('save',{endpoint:base.endpoint,auth:'none',list:''});
+  await assert.rejects(service('save-retail',{appKey:'different-app'}),/Secret/);
+  reply={error_code:0,data:{list:[{goods_name:'同款袜子',title_price:'35.9',mall_name:'测试商城',url:'https://example.org/item'}]}};
+  const retail=await service('retail',{query:'袜子 & 3双'});
+  const params=Object.fromEntries(new URLSearchParams(sent.body));
+  assert.equal(sent.url,'https://openapi.smzdm.com/v1/agent/compare/price');
+  assert.equal(params.sign,digest('fixture-key',signatureText(params)));
+  assert.equal(params.keyword,'袜子 & 3双');assert(!sent.body.includes('fixture-key'));
+  assert.equal(retail.offers[0].price,35.9);assert.equal(retail.offers[0].shop,'测试商城');
+  const product=productSpec('老盐百香果','700毫升');
+  assert(isDrink(product));assert(!isDrink(productSpec('瓶装柠檬茶','500毫升')));
+  const evidence=providerEvidence(product,retail);
+  assert.equal(evidence.rows.length,0);assert.equal(evidence.leads.length,1);
+  reply={error_code:100080,data:[]};
+  await assert.rejects(service('retail',{query:'袜子'}),/100080/);
+  await service('save-retail',{remove:true});
+  assert(!(await service('settings')).retail.configured);assert((await service('settings')).configured);
+  const url='https://www.nckfhsm.com/products/example';
+  const item={'@type':'Product',url,name:'老盐百香果',brand:{name:'测试品牌'},offers:{'@type':'Offer',priceCurrency:'CNY',price:12,availability:'https://schema.org/InStock'},description:'参考价¥12，容量700ml，原料：百香果'};
+  const parse=(updates={},footer='')=>menuItem('<script type="application/ld+json">'+JSON.stringify({...item,...updates})+'</script>'+footer,url,product);
+  assert.equal(parse().volume,700);assert.equal(parse({name:'草莓茶'}),null);
+  assert.equal(parse({offers:{...item.offers,availability:'https://schema.org/OutOfStock'}}),null);
+  const group={time:'2026-12-05',offers:[parse(),parse({description:'容量不详'}),parse({description:'参考价¥12，容量500ml，'}),parse({name:'金桔百香果'})]};
+  assert.equal(providerEvidence(product,group).rows.length,2);
+  assert.equal(providerEvidence(product,group).leads.length,2);
+  assert.equal(parse({},'<div>杯型</div><div data-flux-badge>大杯</div><div data-flux-badge>超大杯</div>').volume,null);
   console.log('Comparison settings, key binding, GET/POST, mappings, units and empty/error results passed.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

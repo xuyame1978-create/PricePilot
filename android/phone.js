@@ -8,7 +8,13 @@ async function modelResponse(action, input) {
     Error('Ollama 返回 HTTP ' + res.status + '，请检查手机上的模型服务。');
   try { return JSON.parse(res.raw); } catch { throw Error('模型服务响应格式有误。'); }
 }
+const comparison = require('./comparison-service')({
+  read: () => nativeCall('readComparison'), write: settings => nativeCall('writeComparison', settings),
+  protect: key => nativeCall('protect', {key}), request: params => nativeCall('comparisonRequest', params),
+  sign: (secret,text) => nativeCall('signRetail',{secret,text}),
+});
 const service = createService({
+  comparison,
   request: (url, body) => modelResponse('ollama', { url, body }),
   cloud: (route, key, body) => modelResponse('openai', { route, key, body }),
   read: () => nativeCall('readModel'),
@@ -16,10 +22,6 @@ const service = createService({
   canRemember: true,
   fallbackKey: () => '',
   secretAction: nativeCall,
-});
-const comparison = require('./comparison-service')({
-  read: () => nativeCall('readComparison'), write: settings => nativeCall('writeComparison', settings),
-  protect: key => nativeCall('protect', {key}), request: params => nativeCall('comparisonRequest', params),
 });
 window.pricePilotRequest = async (route, options = {}) => {
   try {

@@ -521,7 +521,8 @@ document.addEventListener('submit', async (e) => {
       await askAdvisor('',facts);return;
     }
     if (form.id === 'price-api-form') { await saveComparison(form, v, e.submitter?.value === 'test');return; }
-    if (form.id === 'compare-search') { await runComparison(v.first,v.second);return; }
+    if (form.id === 'retail-api-form') { await saveRetail(form,v,e.submitter?.value || 'test');return; }
+    if (form.id === 'compare-search') { await runComparison(v.first,v.second,v.channel);return; }
     if(form.id==='advisor-chat'){await askAdvisor(v.message);return;}
     if(form.id==='advisor-direct'){await askAdvisor('',v);return;}
     if (form.id==='garment-intake') { if (!v.description.trim()) throw Error('请先描述进货。');startGarment(v.description);return; }

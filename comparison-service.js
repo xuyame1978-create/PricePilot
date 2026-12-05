@@ -1,4 +1,6 @@
 'use strict';
+const {worthBuy,isDrink,menuSearch} = require('./quote-providers');
+const {productSpec} = require('./web/model');
 const defaults = {
   endpoint: '', method: 'GET', parameter: 'q', auth: 'bearer', header: 'X-API-Key',
   list: 'items', title: 'name', price: 'price', shop: 'shop', spec: 'spec',
@@ -66,9 +68,10 @@ function extract(raw, cfg) {
 }
 function publicSettings(config) {
   const fields = Object.fromEntries(Object.keys(defaults).map(k => [k, config[k] ?? defaults[k]]));
-  return {...fields, configured: !!config.endpoint, hasKey: !!config.secret};
+  return {...fields, configured: !!config.endpoint, hasKey: !!config.secret,
+    retail:{appKey:config.retail?.appKey||'',configured:!!config.retail?.secret}};
 }
-module.exports = function comparisonService({read, write, protect, request}) {
+module.exports = function comparisonService({read, write, protect, request, sign}) {
   let saving = Promise.resolve();
   async function save(input) {
     const current = await read(), cfg = checked(input);
@@ -80,22 +83,67 @@ module.exports = function comparisonService({read, write, protect, request}) {
       else if (cfg.endpoint === current.endpoint && cfg.auth === current.auth && (cfg.auth === 'bearer' || cfg.header === current.header)) secret = current.secret || '';
       if (!secret) throw Error('请输入这个接口的密钥；服务商未要求密钥时，可选择「无需密钥」。');
     }
-    const settings = {...cfg, secret};
+    const settings = {...current, ...cfg, secret};
     await write(settings);
     return publicSettings(settings);
   }
-  return async (action, input = {}) => {
-    if (action === 'save') {
-      const result = saving.then(() => save(input));
+  async function saveRetail(input) {
+    const current=await read();
+    if(input.remove===true)delete current.retail;
+    else {
+      const appKey=String(input.appKey||'').trim(),key=String(input.key||'').trim();
+      if(!/^[!-~]{1,200}$/.test(appKey) || key && !/^[!-~]{1,512}$/.test(key))throw Error('请核对值得买的 App Key 和 App Secret。');
+      const secret=key?await protect(key):appKey===current.retail?.appKey && current.retail.secret;
+      if(!secret)throw Error('请填写这个 App Key 对应的 App Secret。');
+      current.retail={appKey,secret};
+    }
+    await write(current);
+    return publicSettings(current);
+  }
+  async function handle(action, input = {}) {
+    if (action === 'save' || action==='save-retail') {
+      const result = saving.then(() => action==='save'?save(input):saveRetail(input));
       saving = result.catch(() => {});
       return result;
     }
     const cfg = await read();
     if (action === 'settings') return publicSettings(cfg);
-    if (action !== 'search') throw Error('无法识别该比价操作。');
-    if (!cfg.endpoint) throw Error('请先接入自己的比价 API。');
+    if (!['lookup','retail','search'].includes(action)) throw Error('无法识别该比价操作。');
     const query = String(input.query || '').trim();
     if (!query || query.length > 120) throw Error('请输入 1 至 120 字的商品名称或规格。');
+    if(action==='retail')return worthBuy(query,cfg.retail,request,sign,extract);
+    if(action==='lookup') {
+      const drink=input.channel==='menu' || input.channel!=='retail' && isDrink(productSpec(query));
+      const sources=[];
+      if(drink)sources.push(['公开饮品菜单',menuSearch(query,request)]);
+      else if(cfg.retail?.secret)sources.push(['值得买',worthBuy(query,cfg.retail,request,sign,extract)]);
+      if(cfg.endpoint)sources.push(['自有接口',handle('search',{query})]);
+      if(!sources.length && input.publicFallback===true){
+        const spec=productSpec(query),{searchMarket}=require('./market');
+        const {referencePrice,usableQuote}=require('./web/model');
+        const web=await searchMarket(query);
+        const offers=web.rows.filter(row=>usableQuote(row) && referencePrice(row,spec.size?.amount)>0).map(row=>({
+          title:row.source,shop:'',price:referencePrice(row,spec.size?.amount)/100,currency:'CNY',
+          spec:spec.size?spec.size.amount+spec.size.unit:row.unit,link:row.url,source:'公开商品页',
+          relation:row.label,terms:row.context}));
+        return {query,source:'公开商品页检索',time:web.observedAt,total:offers.length,skipped:0,offers,
+          warning:'值得买尚未授权。本次查到 '+offers.length+' 条可核对的公开报价，授权后可查平台返回的价格。'};
+      }
+      if(!sources.length)return {query,source:'电商比价',time:new Date().toISOString(),total:0,skipped:0,offers:[],
+        warning:'电商比价尚未授权。在「比价接口」填写值得买凭据或接入自己的报价服务。'};
+      const results=await Promise.allSettled(sources.map(s=>s[1]));
+      const offers=[],warnings=[],names=[];
+      let total=0,skipped=0;
+      results.forEach((r,i)=>{
+        if(r.status==='rejected'){warnings.push(sources[i][0]+'：'+r.reason.message);return;}
+        const g=r.value;
+        names.push(g.source); total+=g.total;skipped+=g.skipped;
+        if(g.warning)warnings.push(g.warning);
+        for(const o of g.offers)offers.push({...o,source:o.source||g.source});
+      });
+      return {query,source:names.join('、')||'比价查询',time:new Date().toISOString(),total,skipped,offers,warning:warnings.join(' ')};
+    }
+    if (!cfg.endpoint) throw Error('请先接入自己的比价 API。');
     const url = new URL(cfg.endpoint);
     const payload = {[cfg.parameter]: query};
     if (cfg.method === 'GET') url.searchParams.set(cfg.parameter, query);
@@ -108,5 +156,6 @@ module.exports = function comparisonService({read, write, protect, request}) {
     let data;
     try { data = JSON.parse(reply.raw); } catch { throw Error('接口响应不是有效 JSON，请检查是否填入了商品查询接口。'); }
     return {...extract(data, cfg), query, source: new URL(cfg.endpoint).host};
-  };
+  }
+  return handle;
 };

@@ -5,15 +5,15 @@ const http = require('http');
 const https = require('https');
 const {windows} = require('./openai');
 const comparisonService = require('./comparison-service');
-async function request({url, body, header, auth, secret}) {
-  const headers = {Accept:'application/json'};
+async function request({url, body, header, auth, secret, format}) {
+  const headers = {Accept:format==='html'?'text/html':'application/json'};
   const target = new URL(url);
   if (secret) {
     const key = await windows('unprotect', {secret});
     if (auth === 'query') target.searchParams.set(header,key);
     else headers[header] = (auth === 'bearer' ? 'Bearer ' : '') + key;
   }
-  if (body !== null) headers['Content-Type'] = 'application/json';
+  if (body !== null) headers['Content-Type'] = format==='form'?'application/x-www-form-urlencoded':'application/json';
   return new Promise((resolve, reject) => {
     const client = url.startsWith('https:') ? https : http;
     const req = client.request(target, {method: body === null ? 'GET' : 'POST', headers}, res => {
@@ -36,7 +36,10 @@ async function request({url, body, header, auth, secret}) {
 }
 module.exports = function createComparison(directory) {
   const file = path.join(directory, 'comparison-api.json');
-  return comparisonService({request, protect:key => windows('protect', {key}), read:() => {
+  return comparisonService({request, sign:async (secret,text)=>{
+    const key=await windows('unprotect',{secret});
+    return require('crypto').createHash('md5').update(key+text+key,'utf8').digest('hex').toUpperCase();
+  }, protect:key => windows('protect', {key}), read:() => {
     try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
     catch (err) { if (err.code === 'ENOENT') return {}; throw Error('无法读取本机比价设置。'); }
   }, write:settings => {

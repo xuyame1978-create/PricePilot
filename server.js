@@ -9,8 +9,8 @@ const port = Number(process.env.PRICEPILOT_PORT || 8320);
 const base = `http://127.0.0.1:${port}`;
 const directory = process.env.PRICEPILOT_DATA_DIR || path.join(__dirname, 'private', 'workbench');
 const stateFile = path.join(directory, 'workspace.json');
-const modelService = require('./ai')(directory);
 const comparison = require('./comparison-store')(directory);
+const modelService = require('./ai')(directory,comparison);
 const routes = {
   '/': 'web/index.html',
   '/app.js': 'web/app.js',

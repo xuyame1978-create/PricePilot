@@ -63,6 +63,14 @@ public final class PhoneBridge {
                 catch (IOException e) { throw new IOException("无法读取比价接口，请核对网络、接口地址与响应大小。"); }
             case "protect": return protect(input.getString("key"));
             case "unprotect": return unprotect(input.getString("secret"));
+            case "signRetail": {
+                String key = unprotect(input.getString("secret"));
+                byte[] hash = java.security.MessageDigest.getInstance("MD5").digest(
+                    (key + input.getString("text") + key).getBytes(StandardCharsets.UTF_8));
+                StringBuilder hex = new StringBuilder();
+                for (byte b : hash) hex.append(String.format(java.util.Locale.ROOT, "%02X", b & 255));
+                return hex.toString();
+            }
             case "search": case "openai": case "ollama":
                 try { return network(action, input); }
                 catch (IOException e) {
@@ -150,7 +158,8 @@ public final class PhoneBridge {
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(15000);
             connection.setReadTimeout(search || comparing ? 20000 : 100000);
-            connection.setRequestProperty("Accept", search ? "application/json, text/event-stream" : "application/json");
+            connection.setRequestProperty("Accept", search ? "application/json, text/event-stream" :
+                comparing && "html".equals(input.optString("format")) ? "text/html" : "application/json");
             if (search) {
                 if (!input.optString("session").isEmpty()) connection.setRequestProperty("Mcp-Session-Id", input.getString("session"));
                 if (!input.optString("version").isEmpty()) connection.setRequestProperty("MCP-Protocol-Version", input.getString("version"));
@@ -160,7 +169,8 @@ public final class PhoneBridge {
                     ("bearer".equals(input.optString("auth")) ? "Bearer " : "") + comparisonKey);
             }
             if (body != null) {
-                connection.setRequestProperty("Content-Type", "application/json");
+                connection.setRequestProperty("Content-Type", comparing && "form".equals(input.optString("format"))
+                    ? "application/x-www-form-urlencoded" : "application/json");
                 connection.setDoOutput(true);
                 try (OutputStream out = connection.getOutputStream()) { out.write(body.getBytes(StandardCharsets.UTF_8)); }
             }

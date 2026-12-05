@@ -50,7 +50,7 @@ function request(url, data, key) {
     req.end(body);
   });
 }
-module.exports = function modelService(directory) {
+module.exports = function modelService(directory, comparison) {
   const file = path.join(directory, 'model-settings.json');
   function read() {
     try {
@@ -61,6 +61,7 @@ module.exports = function modelService(directory) {
     }
   }
   return createService({
+    comparison,
     request,
     cloud: (action, key, body) => callOpenAI(action, key, body, request),
     read,
