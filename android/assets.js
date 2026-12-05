@@ -12,7 +12,7 @@ fs.writeFileSync(path.join(dest, 'index.html'), html);
 fs.copyFileSync(path.join(__dirname, 'phone.css'), path.join(dest, 'phone.css'));
 
 // Only the platform adapters differ. Both apps execute the same pricing modules.
-const modules = ['report', 'package-quotes', 'drink-menu', 'advisor', 'market', 'openai-errors', 'pricing-service','comparison-service'];
+const modules = ['report', 'package-quotes', 'pack-pricing', 'drink-menu', 'advisor', 'market', 'openai-errors', 'pricing-service','comparison-service'];
 const bundle = [...modules.map(name => [name, path.join(root, name + '.js')]),
   ['native', path.join(__dirname, 'native.js')], ['phone', path.join(__dirname, 'phone.js')]]
   .map(([name, file]) => JSON.stringify('./' + name) + ': function(module, require) {\n' +

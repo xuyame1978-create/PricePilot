@@ -8,8 +8,8 @@ let articleDraft = blankArticle(),
 function articleInput() {
   return `${advisorPanel()}<section class="article-sheet intake"><h1>你卖的是什么产品？</h1>${window.pricePilotRequest ? '' : `<button class="garment-entry" type="button" data-act="garment-new"><strong>服装进货定价</strong><span>描述进货，核对同行价，比较试卖方案 →</span></button><button class="secondary photo-entry" type="button" data-act="photo-new">拍照 / 上传服装资料</button>`}<form id="article-form">
     ${field('产品名称', 'product', articleDraft.product, { placeholder: '填写品名，也可粘贴含进货成本的定价问题', maxLength:8000 })}
-    ${field('单份规格（容量或重量，选填）', 'serving', articleDraft.serving, { optional: true, placeholder: '例如 700毫升、0.7L 或 500克' })}
-    <div id="size-unit" ${bareSize(articleDraft.serving) ? '' : 'hidden'}><label class="field"><span>单份规格的单位</span><select name="numericUnit">${['克','毫升','升','公斤','斤'].map(unit => `<option ${unit === articleDraft.numericUnit ? 'selected' : ''}>${unit}</option>`).join('')}</select></label></div>
+    ${field('销售规格（选填）', 'serving', articleDraft.serving, { optional: true, placeholder: '例如每盒3双、39—44码或700毫升' })}
+    <div id="size-unit" ${bareSize(articleDraft.serving) ? '' : 'hidden'}><label class="field"><span>单份规格的单位</span><select name="numericUnit">${['克','毫升','升','公斤','斤','双/盒','双/包','码'].map(unit => `<option ${unit === articleDraft.numericUnit ? 'selected' : ''}>${unit}</option>`).join('')}</select></label></div>
     <button class="primary">推荐一个试卖价</button>
     <p class="footnote">按品名和规格检索公开零售报价。可以在对话中补充成本或追问依据。</p>
     <details class="manual-source" ${articleDraft.text || articleDraft.source || articleDraft.url ? 'open' : ''}><summary>使用我自己的报价资料</summary>
@@ -102,8 +102,8 @@ async function analyzeArticle(form, v) {
   const spec = PP.productSpec(product, bareSize(serving) ? serving + numericUnit : serving);
   const existing = db.products.find(p => p.id === articleDraft.productId && p.name === product);
   articleDraft = { product, serving, numericUnit, text, source: text ? v.source.trim() : '', url: text ? v.url.trim() : '', productId: existing?.id || null };
-  if(online && !window.pricePilotRequest){
-    await askAdvisor('',{product:spec.name,serving:spec.size?spec.size.amount+spec.size.unit:'',cost:existing?.cost==null?'':cash(existing.cost)},existing?.id||null);
+  if(online && (!window.pricePilotRequest || spec.description)){
+    await askAdvisor('',{product:spec.name,serving:spec.size?spec.size.amount+spec.size.unit:spec.description,cost:existing?.cost==null?'':cash(existing.cost)},existing?.id||null);
     $('#advisor')?.scrollIntoView({block:'start'});return;
   }
   const submit = form.querySelector('button.primary');

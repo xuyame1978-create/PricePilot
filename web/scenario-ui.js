@@ -7,7 +7,7 @@ function advisorBoard(snapshot,name,cost) {
   if(!snapshot?.decision?.price)return null;
   const {facts,decision}=snapshot, brief=facts.brief;
   const prices=boardPrices([...(brief?.prices||[]),decision.price,decision.test]);
-  return {name,stock:brief?.quantity??null,cost,prices,recommended:decision.price,test:decision.test??null,
+  return {name,stock:brief?.quantity??null,cost,prices,unit:decision.retail?.pack.sale||brief?.saleUnit||'件',demo:!!decision.retail?.demo,days:decision.retail?.days||null,recommended:decision.price,test:decision.test??null,
     feeBps:facts.fee==='' || facts.fee==null ? null : decision.fee};
 }
 function boardPrices(values) {
@@ -61,10 +61,11 @@ function boardButton(source) {
   return `<button type="button" class="secondary" data-act="board-open" data-source="${esc(source)}">查看销量情景看板</button>`;
 }
 function boardForm(data) {
+  const unit=esc(data?.unit||'件');
   return `<form id="scenario-form">
     ${field('商品名称','name',data?.name||'')}
-    <div class="api-grid">${amountField('试算库存（件）','stock',data?.stock??'',{min:1,max:100000,step:1})}
-    ${amountField('已知单件变动成本（元）','cost',data?.cost!=null?cash(data.cost):'')}</div>
+    <div class="api-grid">${amountField('试算库存（'+unit+'）','stock',data?.stock??'',{min:1,max:100000,step:1})}
+    ${amountField('每'+unit+'已知变动成本（元）','cost',data?.cost!=null?cash(data.cost):'')}</div>
     ${field('候选售价（元，用顿号或空格分隔）','prices',data?data.prices.map(compact).join('、'):'')}
     ${amountField('成交手续费率（%，未知可留空）','fee',data?.feeBps==null?'':compact(data.feeBps),{optional:true,max:99.99})}
     <p class="footnote">保存为本机独立试算，只更新看板参数。</p>${errLine}
@@ -77,11 +78,16 @@ async function saveBoardInput(v) {
   if(prices.length>10 || prices.includes(0))throw Error('请填入 1 至 10 个大于零的候选售价。');
   const data={name,stock:PP.quantity(v.stock,false),cost:PP.money(v.cost,'单件成本'),prices,
     feeBps:v.fee.trim()===''?null:PP.money(v.fee,'手续费率',99.99)};
+  const source=boardSources().find(s=>s.key===boardSource)?.data;
+  if(source?.unit && source.unit!=='件')data.unit=source.unit;
+  if(source?.demo)data.demo=true;
+  if(source?.days)data.days=source.days;
   db.scenarioBoard=data;
   followBoard('draft');
   await persist();render('scenarios');
 }
 function boardChart(data,rows) {
+  const unit=esc(data.unit||'件');
   const active=rows.filter(r=>r.label===boardBand);
   const first=active[0];
   // One scale across prices, metrics and demand scenarios; losses extend left of zero.
@@ -96,8 +102,8 @@ function boardChart(data,rows) {
   const chart=active.map(r=>`<div class="board-chart-row"><strong class="board-price">${boardMoney(r.price)}</strong><div class="board-bar-pair">${meter(r.revenue,'revenue')}${meter(r.contribution,'contribution')}</div></div>`).join('');
   const percent=100*first.units/data.stock;
   return `<div class="board-panels"><section class="board-box board-stock"><h2>库存去向</h2>
-    <div class="board-donut" style="--sold:${percent}%"><div><small>假设售出</small><strong>${boardNumber.format(first.units)}<em> 件</em></strong></div></div>
-    <dl><div><dt><i></i>假设售出</dt><dd>${boardNumber.format(first.units)} 件</dd></div><div><dt><i></i>剩余库存</dt><dd>${boardNumber.format(first.remaining)} 件</dd></div></dl></section>
+    <div class="board-donut" style="--sold:${percent}%"><div><small>假设售出</small><strong>${boardNumber.format(first.units)}<em> ${unit}</em></strong></div></div>
+    <dl><div><dt><i></i>假设售出</dt><dd>${boardNumber.format(first.units)} ${unit}</dd></div><div><dt><i></i>剩余库存</dt><dd>${boardNumber.format(first.remaining)} ${unit}</dd></div></dl></section>
     <section class="board-box board-chart"><h2>各售价的销售额与贡献</h2>
     <div class="board-legend"><span><i></i>销售额</span><span><i></i>销售贡献</span></div>
     ${chart}<p class="footnote">销售贡献已扣单件变动成本和试算手续费，固定成本另计。</p></section></div>`;
@@ -109,24 +115,24 @@ function scenarioPage() {
   const head='<h1>销量情景看板</h1>';
   if(!selected)return `<section class="scenario-page">${head}<div class="board-box board-empty"><h2>建立一组销量试算</h2><p>填入库存、单件成本和候选售价，即可比较三种情景。</p>${button('board-edit','填写试算参数','primary')}</div></section>`;
   boardSource=selected.key;
-  const d=selected.data;
+  const d=selected.data, unit=esc(d.unit||'件');
   const picker=sources.length>1?`<label class="board-picker">看板数据<select id="board-source">${sources.map(s=>`<option value="${esc(s.key)}" ${s.key===selected.key?'selected':''}>${esc(s.type)} · ${esc(s.data.name)}</option>`).join('')}</select></label>`:'';
-  const heading=`<div class="board-heading"><div>${head}<p><strong>${esc(d.name)}</strong> · ${esc(selected.type)}</p></div>
+  const heading=`<div class="board-heading"><div>${head}<p><strong>${esc(d.name)}</strong> · ${esc(selected.type)}${d.demo?' · 演示数据':''}${d.days?' · '+Number(d.days)+' 天试卖':''}</p></div>
     <div class="board-controls">${picker}${button('board-edit','调整试算参数','secondary')}</div></div>
-    <div class="board-inputs">${d.recommended?'<span>推荐试卖价 <b>'+boardMoney(d.recommended)+'</b></span>':''}${d.test && d.test!==d.recommended?'<span>自定试售价 <b>'+boardMoney(d.test)+'</b></span>':''}<span>试算库存 <b>${d.stock==null?'待补':boardNumber.format(d.stock)+' 件'}</b></span><span>单件成本 <b>${d.cost==null?'待补':boardMoney(d.cost)}</b></span><span>手续费率 <b>${d.feeBps==null?'暂按 0':compact(d.feeBps)}%</b></span></div>`;
+    <div class="board-inputs">${d.recommended?'<span>推荐试卖价 <b>'+boardMoney(d.recommended)+'</b></span>':''}${d.test && d.test!==d.recommended?'<span>自定试售价 <b>'+boardMoney(d.test)+'</b></span>':''}<span>试算库存 <b>${d.stock==null?'待补':boardNumber.format(d.stock)+' '+unit}</b></span><span>每${unit}成本 <b>${d.cost==null?'待补':boardMoney(d.cost)}</b></span><span>手续费率 <b>${d.feeBps==null?'暂按 0':compact(d.feeBps)}%</b></span></div>`;
   if(d.stock==null || d.cost==null){
-    const missing=[d.stock==null?'库存件数':'',d.cost==null?'单件成本':''].filter(Boolean).join('和');
+    const missing=[d.stock==null?'库存数量':'',d.cost==null?'单件成本':''].filter(Boolean).join('和');
     const complete=selected.key==='chat' && db.latestPricing
-      ?`<form id="board-complete">${d.stock==null?amountField('这批有多少件？','stock','',{min:1,max:100000,step:1}):''}${d.cost==null?amountField('每件已知变动成本（元）','cost',''):''}${errLine}<button class="primary">更新定价与看板</button></form>`
+      ?`<form id="board-complete">${d.stock==null?amountField('这批有多少'+unit+'？','stock','',{min:1,max:100000,step:1}):''}${d.cost==null?amountField('每件已知变动成本（元）','cost',''):''}${errLine}<button class="primary">更新定价与看板</button></form>`
       :button('board-edit','填写缺少的参数','secondary');
     return `<section class="scenario-page">${heading}<div class="board-box"><h2>补充${missing}即可查看销量情景</h2>${complete}</div></section>`;
   }
   const rows=boardRows(d);
   return `<section class="scenario-page">${heading}
-    <div class="board-switch" role="group" aria-label="选择销量情景">${PP.salesAssumptions.map(({label,percent})=>`<button type="button" data-act="board-band" data-band="${label}" aria-pressed="${label===boardBand}"><span>${label}</span><small>${boardNumber.format(rows.find(r=>r.label===label).units)} 件 · ${percent}%</small></button>`).join('')}</div>
+    <div class="board-switch" role="group" aria-label="选择销量情景">${PP.salesAssumptions.map(({label,percent})=>`<button type="button" data-act="board-band" data-band="${label}" aria-pressed="${label===boardBand}"><span>${label}</span><small>${boardNumber.format(rows.find(r=>r.label===label).units)} ${unit} · ${percent}%</small></button>`).join('')}</div>
     <div id="board-plot" aria-live="polite">${boardChart(d,rows)}</div>
-    <p class="board-assumption">销量按库存比例四舍五入到整件。同一情景的各售价使用相同销量，实际需求待试卖验证。</p>
-    <details class="board-details"><summary>全部情景明细（${rows.length} 组）</summary><div class="table-wrap"><table><thead><tr><th>情景</th><th>试卖价</th><th>假设销量</th><th>销售额</th><th>销售贡献</th><th>剩余库存</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.label}</td><td>${boardMoney(r.price)}</td><td>${r.units} 件</td><td>${boardMoney(r.revenue)}</td><td>${boardMoney(r.contribution)}</td><td>${r.remaining} 件</td></tr>`).join('')}</tbody></table></div></details>
+    <p class="board-assumption">销量按库存比例四舍五入到整${unit}。同一情景的各售价使用相同销量，实际需求待试卖验证。</p>
+    <details class="board-details"><summary>全部情景明细（${rows.length} 组）</summary><div class="table-wrap"><table><thead><tr><th>情景</th><th>试卖价</th><th>假设销量</th><th>销售额</th><th>销售贡献</th><th>剩余库存</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.label}</td><td>${boardMoney(r.price)}</td><td>${r.units} ${unit}</td><td>${boardMoney(r.revenue)}</td><td>${boardMoney(r.contribution)}</td><td>${r.remaining} ${unit}</td></tr>`).join('')}</tbody></table></div></details>
     </section>`;
 }
 function boardAction(action,el) {

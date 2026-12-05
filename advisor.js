@@ -1,5 +1,6 @@
 'use strict';
 const PP=require('./web/model');
+const packPricing=require('./pack-pricing');
 const {searchMarket}=require('./market');
 const {drinkFamily}=require('./drink-menu');
 const numeric=['cost','fee','margin','testPrice'];
@@ -74,6 +75,7 @@ function briefFrom(value={}) {
   return {prices:Array.isArray(value.prices)?[...new Set(value.prices.filter(valid))].sort((a,b)=>a-b).slice(0,8):[],
     peers:Array.isArray(value.peers)?value.peers.filter(r=>r && valid(r.price) && typeof r.excerpt==='string').slice(0,8)
       .map(r=>({label:String(r.label||'').slice(0,16),price:r.price,excerpt:r.excerpt.slice(0,180)})):[],
+    retail:packPricing.readBrief('',value.retail),saleUnit:/^[双盒包袋组套只件条]$/.test(value.saleUnit)?value.saleUnit:'',
     quantity:valid(value.quantity) && value.quantity<=100000?value.quantity:null,simulate:value.simulate===true,
     attributes:String(value.attributes||'').slice(0,320),style:String(value.style||'').slice(0,64),segments:value.segments===true};
 }
@@ -89,7 +91,10 @@ function factsFrom(value={}){
   }
   if(facts.product)PP.productSpec(facts.product,facts.serving);
   if(value.costParts) facts.costParts=Object.fromEntries(Object.entries(value.costParts).filter(([k,v])=>Object.hasOwnProperty.call(PP.costLabels,k) && Number.isSafeInteger(v) && v>=0 && v<=100000000));
-  if(value.brief) facts.brief=briefFrom(value.brief);
+  if(value.brief || PP.countPack(facts.serving)){
+    facts.brief=briefFrom(value.brief);
+    facts.brief.retail=packPricing.readBrief('',facts.brief.retail,facts.serving);
+  }
   return facts;
 }
 function decide(facts,rows){
@@ -145,8 +150,9 @@ async function advise(input,readModel,model,search){
   if(!input.direct){
     if(!message)throw Error('请先写下你的问题。');
     const Garment=require('./web/garment');
-    const intake=Garment.isIntake(message)?Garment.parseIntake(message):null;
     const normalized=message.normalize('NFKC').replace(/\*\*|\\/g,'');
+    const own=PP.ownerDescription(normalized);
+    const intake=Garment.isIntake(own)?Garment.parseIntake(own):null;
     const local=PP.readUnitCosts(message), options=PP.pricingOptions(message);
     const stock=PP.readStock(message);
     const test=/(?:试卖价|试算售价|试算价|自定售价|售价改|改卖|改价|如果卖|如果售价|试卖|卖到|卖)\s*(?:调整为|改为|改成|定为|为|是|成|到|:)?\s*[¥￥]?\s*(\d+(?:\.\d{1,2})?)\s*(?:元|块)(?!\s*\/\s*(?:批|箱))/.exec(normalized);
@@ -161,7 +167,7 @@ async function advise(input,readModel,model,search){
     }
     const hasCosts=Object.keys(local).length>0;
     const reprice=facts.cost!=='' && /(?:重新|继续|现在|直接|请|帮我|给我).{0,10}(?:定价|报价|推荐.{0,3}价)|卖多少钱/.test(message);
-    const hasUpdate=hasCosts || options.prices.length || stock!=null || ownTest || rateUpdate || reprice;
+    const hasUpdate=hasCosts || options.prices.length || stock!=null || PP.countPack(own) || ownTest || rateUpdate || reprice;
     const previous=String(input.previous||'').slice(0,1400);
     let d;
     try {
@@ -184,9 +190,20 @@ async function advise(input,readModel,model,search){
     const product=intake?.name || namedProduct || (modelProduct && message.includes(modelProduct) && !/成本|包装费|进货价|运费|库存|售价|^(?:我|它|这款|产品|商品)$/.test(modelProduct)?modelProduct:'');
     if(product && product!==facts.product && !(hasGroundedCosts && facts.product.endsWith(product) && !/换(?:一|成)|另一款/.test(message)))
       facts=factsFrom(facts.product?{product}:{...facts,product});
-    if(!intake && d.serving && typeof d.serving==='string'){
-      const match=String(d.serving).match(/\d+(?:\.\d+)?/);
-      if(match&&message.normalize('NFKC').includes(match[0]))facts.serving=d.serving;
+    const retail=packPricing.readBrief(message,facts.brief?.retail);
+    if(retail){
+      const p=retail.pack;
+      facts.serving='每'+p.sale+p.count+p.piece;
+      Object.assign(local,PP.readUnitCosts(message,p));
+    }else if(!intake && typeof d.serving==='string' && d.serving.trim()){
+      // A model suggestion may identify a shoe size, material weight or another offer.
+      // Only use a supported specification quoted from the owner's own description.
+      const proposed=d.serving.normalize('NFKC').trim();
+      if(!/^\d+(?:\.\d+)?$/.test(proposed) && own.replace(/\s+/g,'').includes(proposed.replace(/\s+/g,''))){
+        let valid;
+        try{valid=PP.productSpec(facts.product||'商品',proposed);}catch{}
+        if(valid)facts.serving=proposed;
+      }
     }
     const supplied=(message.normalize('NFKC').match(/\d+(?:\.\d+)?/g)||[]).map(Number);
     for(const k of numeric){
@@ -208,10 +225,15 @@ async function advise(input,readModel,model,search){
       if(sum.total!=null)facts.cost=PP.cash(sum.total);
     }
     if(intake?.feeBps!=null)facts.fee=PP.cash(intake.feeBps);
+    if(/(?:暂不计|不计|免收|没有|无)(?:支付|成交|平台)?手续费/.test(own))facts.fee='0';
     const brief=briefFrom(facts.brief);
+    brief.retail=retail;
+    const saleUnit=/(?:进货价|采购价|拿货价|变动成本|单价)\s*[:为是]?\s*\d+(?:\.\d+)?\s*元\s*\/\s*([双盒包袋组套只件条])/.exec(own);
+    if(retail || saleUnit)brief.saleUnit=retail?.pack.sale||saleUnit[1];
     if(options.prices.length)brief.prices=options.prices;
     if(options.peers.length)brief.peers=options.peers;
-    if(stock || intake?.quantity)brief.quantity=stock||intake.quantity;
+    const quantity=retail?PP.readStock(message,retail.pack):stock||intake?.quantity;
+    if(quantity)brief.quantity=quantity;
     if(intake?.attributes)brief.attributes=intake.attributes;
     if(intake?.style)brief.style=intake.style;
     if(/价格敏感型|品质偏好型|体验偏好型/.test(message))brief.segments=true;
@@ -220,9 +242,23 @@ async function advise(input,readModel,model,search){
     facts=factsFrom(facts);
   }
   if(!facts.product)return {facts,model,reply:facts.cost!==''?'已记下单件已知成本 '+facts.cost+' 元。要给什么商品定价？':reply||'你想给什么商品定价？'};
-  const market=facts.brief?.prices.length && (facts.brief.peers.length || facts.cost!=='')?{rows:[],warning:''}:await findRows(PP.productSpec(facts.product,facts.serving),search);
+  const retail=facts.brief?.retail;
+  const supplied=retail?.offers.length || (facts.brief?.prices.length && (facts.brief.peers.length || facts.cost!==''));
+  const market=supplied?{rows:[],warning:''}:await findRows(PP.productSpec(facts.product,facts.serving),search);
+  if(retail){
+    market.rows=market.rows.filter(q=>{
+      const quote=[q.context,q.quote].filter(Boolean).join(' '), pack=PP.countPack(quote);
+      return q.kind==='piece' && q.unit===retail.pack.sale && pack?.sale===q.unit && pack.count===retail.pack.count &&
+        pack.piece===retail.pack.piece && !/会员|用券|满减|起购|起订/.test(quote);
+    });
+  }
   const decision=applyOptions(decide(facts,market.rows),facts);
   if(facts.costParts?.purchase!=null)decision.unit='件';
+  if(facts.brief?.saleUnit)decision.unit=facts.brief.saleUnit;
+  if(facts.brief?.retail){
+    decision.retail=packPricing.analyze(decision,facts.brief.retail,facts.brief.quantity);
+    if(decision.price)return {facts,decision,model,warning:modelWarning,reply:'按整'+decision.unit+'试卖，包装数量、付款门槛和候选价的贡献已分别核算。'};
+  }
   return {facts,decision,model,warning:[modelWarning,market.warning].filter(Boolean).join(' '),reply:decision.options?
     (decision.basis==='候选价低档试卖'?'先从覆盖成本目标的最低候选价试卖，用实际成交核对更高档位。':'给出的候选价均未达到成本目标，建议先按成本目标试算。'):decision.price?
     (decision.reference?'我按能核对的公开标价给出一个试卖起点。':'我按本店成本算了一个试卖起点。'):

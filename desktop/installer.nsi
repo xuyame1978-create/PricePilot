@@ -56,6 +56,7 @@ FunctionEnd
   !insertmacro ${action} "" "${ROOT}" "advisor.js"
   !insertmacro ${action} "web" "${ROOT}\web" "advisor-ui.js"
   !insertmacro ${action} "" "${ROOT}" "package-quotes.js"
+  !insertmacro ${action} "" "${ROOT}" "pack-pricing.js"
   !insertmacro ${action} "web" "${ROOT}\web" "index.html"
   !insertmacro ${action} "web" "${ROOT}\web" "style.css"
   !insertmacro ${action} "web" "${ROOT}\web" "app.js"

@@ -34,13 +34,28 @@ const PP = (() => {
   }
   const costLabels = {purchase:'进货价', material:'原料', logistics:'包装运输', packaging:'包装', transport:'运输', labor:'计件人工', extra:'其他变动成本', total:'单件变动成本合计'};
   const itemUnit='(?:每|单)(?:一)?(?:件|份|杯|个|瓶|盒|袋|套|条|双)';
-  function readStock(value) {
-    const text=String(value||'').normalize('NFKC').replace(/[*\\]/g,'');
-    const own=text.split(/竞品|同行|对手|市场上|相似商品/)[0];
-    const match=/(?:库存(?:数量)?|备货(?:量)?|进货(?:数量|量)?|进了|拿货|到货|采购(?:数量)?|这批|数量)\s*(?:调整为|改为|改成|更新为|一共|共计|一批|了|有|为|是|共|:)?\s*(\d+)\s*(?:件|份|杯|个|瓶|盒|袋|套|条|双)/.exec(own);
-    return match && +match[1]>0 && +match[1]<=100000 ? +match[1] : null;
+  function ownerDescription(value) {
+    return String(value||'').normalize('NFKC').replace(/\*\*|\\/g,'')
+      .replace(/(?:以下|上述|本题|下列)[^。\n]{0,60}(?:均为|都是|均系)(?:演示|模拟)(?:数据|资料)/g,'')
+      .split(/(?:^|\n)\s*(?:[-*•]\s*)?(?:竞品\s*)?[A-H]\s*款?\s*(?:售价|标价|报价)|(?:店员记录了|目前观察到|竞品如下|市场上有|请你作为)/i)[0];
   }
-  function readUnitCosts(value) {
+  function readStock(value,pack) {
+    const text=ownerDescription(value);
+    const own=text.split(/竞品|同行|对手|市场上|相似商品/)[0];
+    const match=/(?:库存(?:数量)?|备货(?:量)?|进货(?:数量|量)?|进了|拿货|到货|采购(?:数量)?|这批|数量)\s*(?:调整为|改为|改成|更新为|一共|共计|一批|了|有|为|是|共|:)?\s*(\d+)\s*(件|份|杯|个|瓶|盒|包|组|袋|套|条|双|只|片|支)/.exec(own);
+    if(!match || +match[1]<=0 || +match[1]>100000)return null;
+    const qty=+match[1];
+    if(!pack)return qty;
+    if(match[2]===pack.piece){
+      if(qty%pack.count)throw Error('库存折合后有不足一'+pack.sale+'的零数，请确认可整'+pack.sale+'销售的数量。');
+      return qty/pack.count;
+    }
+    if(match[2]!==pack.sale)return null;
+    const total=new RegExp('(?:一共|合计|共)\\s*(\\d+)\\s*'+pack.piece).exec(own);
+    if(total && +total[1]!==qty*pack.count)throw Error('进货数量乘每'+pack.sale+'数量，与给出的总'+pack.piece+'数不符，请核对。');
+    return qty;
+  }
+  function readUnitCosts(value,pack) {
     const text = String(value || '').normalize('NFKC').replace(/\\|\*\*/g,'')
       .replace(/\(\s*(?:人民币)?元\s*\/\s*[件份杯个瓶盒袋套条双]\s*\)/g,'')
       .replace(/\(\s*((?:单|每)[件份杯个瓶盒袋套条双])\s*\)/g,' $1 ')
@@ -69,7 +84,8 @@ const PP = (() => {
         clause=clause.replace(/((?:每|单)[件份杯个瓶盒袋套条双])\s*(\d+(?:\.\d{1,2})?\s*(?:元|块))(?=\s*(?:进的|拿的|$))/, '$1进货价$2');
       }
       afterPurchase=purchaseCount;
-      if (/竞品|同行|对手|别家|隔壁|^\s*[A-H](?:款)?\s*(?:售价|报价|标价)/i.test(clause)) competitor=true;
+      if (/(?:均为|都是|均系)(?:演示|模拟)(?:数据|资料)/.test(clause)){competitor=false;continue;}
+      if (/竞品|同行|对手|别家|隔壁|^\s*[-•]?\s*[A-H]\s*(?:款)?\s*(?:售价|报价|标价)/i.test(clause)) competitor=true;
       if (/本店|我(?:的|们|家|进货)|本款|自家|本商品/.test(clause))competitor=false;
       if (competitor) continue;
       if (/竞品|同行|对手|别家|隔壁|整批|全批|每批|这批(?:的)?(?:总|共)|合计货款|采购总|总进货|总拿货|预计|假如|假设/.test(clause)) continue;
@@ -83,7 +99,11 @@ const PP = (() => {
           if (key==='total' && /固定|房租|进货|拿货|采购|其他|其它|额外|包装|运输|物流|材料|原料|食材|人工|加工|报损|总批/.test(prefix.slice(-6))) continue;
           if (key==='transport' && /包装(?:费)?(?:和|及|与|、|加)?$/.test(prefix))continue;
           const values=match[1].match(/\d+(?:\.\d+)?/g);
-          parts[key]=values.reduce((s,n)=>s+money(n),0);
+          const denomination=pack && (/^\/\s*([双件只片支条个瓶盒包袋组套])/.exec(rest)?.[1] ||
+            /每\s*([双件只片支条个瓶盒包袋组套])/.exec(prefix.slice(-4)+match[0])?.[1]);
+          if(denomination && denomination!==pack.sale && denomination!==pack.piece)
+            throw Error('请核对这笔费用的计价单位，本次按每'+pack.sale+'或每'+pack.piece+'录入。');
+          parts[key]=values.reduce((s,n)=>s+money(n),0)*(denomination && denomination===pack.piece?pack.count:1);
         }
       }
     }
@@ -102,12 +122,12 @@ const PP = (() => {
       conflict:costs.total!=null && subtotal!=null && costs.total<subtotal};
   }
   function pricingOptions(value) {
-    const text=String(value||'').normalize('NFKC').replace(/\\/g,'');
+    const text=String(value||'').normalize('NFKC').replace(/\*\*|\\/g,'');
     const list=/(\d+(?:\.\d{1,2})?\s*(?:元)?(?:\s*(?:、|,|，|和|或|及|与|\/)\s*\d+(?:\.\d{1,2})?\s*(?:元)?){1,7})/g;
     const prices=[];
     for(const m of text.matchAll(list)) {
       const before=text.slice(Math.max(0,m.index-24),m.index), after=text.slice(m.index+m[0].length,m.index+m[0].length+18);
-      if(!/(?:比较|候选(?:售价|价位|价)|备选(?:售价|价格)|试卖价)\s*[:为是]?\s*$/.test(before) && !/^\s*(?:[两三四五六七八\d]+个)?候选(?:售价|价位|价格)/.test(after))continue;
+      if(!/(?:比较(?:本店)?|候选(?:售价|价位|价)|备选(?:售价|价格)|试卖价)\s*[:为是]?\s*$/.test(before) && !/^\s*(?:[两三四五六七八\d]+个)?候选(?:售价|价位|价格|[盒包袋组]价)/.test(after))continue;
       for(const n of m[0].match(/\d+(?:\.\d{1,2})?/g)||[])if(+n>0 && +n<=1000000)prices.push(money(n));
     }
     if(!prices.length){
@@ -117,7 +137,25 @@ const PP = (() => {
     const peers=[];
     const peer=/(?:^|[。;；:\n])\s*(?:竞品|商品|对照款)?\s*([A-H])\s*(?:款)?\s*(?:售价|报价|标价)\s*[:为]?\s*[¥￥]?\s*(\d+(?:\.\d{1,2})?)\s*元([^。;\n]{0,120})/gi;
     for(const m of text.matchAll(peer))peers.push({label:m[1].toUpperCase(),price:money(m[2]),excerpt:m[0].replace(/^[。;；:\s]+/,'').trim()});
-    return {prices:[...new Set(prices)].sort((a,b)=>a-b),peers:peers.slice(0,8),simulate:/情景|模拟.{0,12}销量/.test(text)};
+    return {prices:[...new Set(prices)].sort((a,b)=>a-b),peers:peers.slice(0,8),simulate:/情景|模拟.{0,12}销量|销量假设/.test(text)};
+  }
+  const countDigits='(?:\\d+|[一二两三四五六七八九十]+)';
+  function pieceCount(text) {
+    if(/^\d+$/.test(text))return Number(text);
+    const digit=s=>'零一二三四五六七八九'.indexOf(s.replace('两','二'));
+    const halves=text.split('十');
+    if(halves.length===1)return digit(text);
+    if(halves.length===2)return (halves[0]?digit(halves[0]):1)*10+(halves[1]?digit(halves[1]):0);
+    return NaN;
+  }
+  function countPack(value) {
+    const s=String(value||'').normalize('NFKC');
+    const forward=new RegExp('每\\s*([盒包袋组套])\\s*(?:装|含|有)?\\s*('+countDigits+')\\s*([双件只片支条个瓶])').exec(s);
+    const reverse=new RegExp('('+countDigits+')\\s*([双件只片支条个瓶])\\s*[/／]\\s*([盒包袋组套])').exec(s);
+    if(!forward && !reverse)return null;
+    const count=pieceCount(forward?forward[2]:reverse[1]);
+    if(!(count>0 && count<=100000))return null;
+    return {sale:forward?forward[1]:reverse[3],piece:forward?forward[3]:reverse[2],count};
   }
   const measureUnits = '公斤|千克|毫升|公升|克|斤|升|kg|ml|g|l';
   function measurement(amount, unit) {
@@ -139,7 +177,8 @@ const PP = (() => {
     const match = embeddedSize.exec(input);
     const extra = String(serving).normalize('NFKC').trim();
     const explicit = explicitSize.exec(extra);
-    if (extra && !explicit) throw Error('请填写单份容量或重量，例如 700毫升、0.7L 或 500克。');
+    const description=extra && !explicit && (countPack(extra) || /^(?:[一二两三四五六七八九十\d]+\s*[双件只片支条个瓶]装|(?:鞋码|尺码)?\s*\d+\s*(?:[-~—–至到]\s*\d+)?\s*码|[XSML]{1,4}码?|均码)$/i.test(extra))?extra:'';
+    if (extra && !explicit && !description) throw Error('请填写销售规格，例如每盒3双、39—44码，或单份700毫升、500克。');
     const embedded = match ? measurement(match[1], match[2]) : null;
     const size = explicit ? measurement(explicit[1], explicit[2] || embedded?.unit || '克') : embedded;
     if (size && (size.amount <= 0 || size.amount > 1000000)) throw Error('单份规格须大于零且不超过 100 万' + size.unit + '。');
@@ -147,9 +186,9 @@ const PP = (() => {
       throw Error('品名和规格栏里的规格不同，请核对数值和单位。');
     const name = (match ? input.slice(0, match.index) : input).trim();
     if (!name) throw Error('请填写产品名称。');
-    const query = size ? name + ' ' + size.amount + size.unit : name;
+    const query = [name,size?size.amount+size.unit:'',description].filter(Boolean).join(' ');
     if (query.length > 120) throw Error('产品名称和规格合计最多 120 字。');
-    return { name, size, grams: size?.kind === 'weight' ? size.amount : null, query };
+    return { name, size, description, grams: size?.kind === 'weight' ? size.amount : null, query };
   }
   function rateSize(row) {
     if (row.kind === 'weight') return { amount: row.grams, unit: '克' };
@@ -334,6 +373,6 @@ const PP = (() => {
     return [...result.values()];
   }
   return { money, quantity, dateCheck, cash, compact, productSpec, gramsOf, measureUnits, measurement,
-    salesAssumptions, salesScenarios, readStock, readUnitCosts, costLabels, costSummary, pricingOptions, rateSize, referencePrice, productMatch, usableQuote, recommendQuote, trial, salesCsv };
+    salesAssumptions, salesScenarios, ownerDescription, countPack, pieceCount, countDigits, readStock, readUnitCosts, costLabels, costSummary, pricingOptions, rateSize, referencePrice, productMatch, usableQuote, recommendQuote, trial, salesCsv };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = PP;
