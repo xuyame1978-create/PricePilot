@@ -6,7 +6,7 @@ RequestExecutionLevel user
 
 Name "PricePilot 价有据"
 OutFile "${OUTPUT}"
-InstallDir "$LOCALAPPDATA\Programs\PricePilot"
+InstallDir "$LOCALAPPDATA\Programs\PricePilot-T032"
 Icon "${DESKTOP_BUILD}\PricePilot.ico"
 SetCompressor /SOLID lzma
 VIProductVersion "${VERSION}.0"
@@ -16,7 +16,7 @@ VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "PricePilot contributors"
 
-!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PricePilot"
+!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PricePilot-T032"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\build\desktop\PricePilot.exe"
@@ -52,6 +52,7 @@ FunctionEnd
   !insertmacro ${action} "" "${ROOT}" "openai-errors.js"
   !insertmacro ${action} "" "${ROOT}" "openai.js"
   !insertmacro ${action} "desktop" "${ROOT}\desktop" "openai.ps1"
+  !insertmacro ${action} "desktop" "${ROOT}\desktop" "migrate-workspace.js"
   !insertmacro ${action} "" "${ROOT}" "report.js"
   !insertmacro ${action} "" "${ROOT}" "market.js"
   !insertmacro ${action} "" "${ROOT}" "drink-menu.js"
@@ -87,7 +88,17 @@ FunctionEnd
 
 Section "PricePilot"
   SetShellVarContext current
+  ${If} ${FileExists} "$INSTDIR\PricePilot.exe"
+    MessageBox MB_ICONSTOP "此目录已有其他桌面程序，请使用 PricePilot-T032 独立目录。" /SD IDOK
+    Abort
+  ${EndIf}
   !insertmacro PayloadFiles InstallOne
+  nsExec::ExecToLog '"$INSTDIR\runtime\node.exe" "$INSTDIR\desktop\migrate-workspace.js" "$LOCALAPPDATA\Programs\PricePilot" "$INSTDIR"'
+  Pop $0
+  ${If} $0 != 0
+    MessageBox MB_ICONSTOP "迁移本机账本时遇到问题。请关闭旧工作台，确认磁盘可用空间后重新安装。旧资料保留在原位置。" /SD IDOK
+    Abort
+  ${EndIf}
   SetOutPath "$INSTDIR\build\desktop"
   CreateShortcut "$DESKTOP\PricePilot 价有据.lnk" "$INSTDIR\build\desktop\PricePilot.exe"
   CreateShortcut "$SMPROGRAMS\PricePilot 价有据.lnk" "$INSTDIR\build\desktop\PricePilot.exe"

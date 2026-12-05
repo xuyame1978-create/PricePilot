@@ -32,7 +32,7 @@ T032 新品定价工作台。输入产品名即可获得一个有公开报价依
 
 从 [GitHub Releases](https://github.com/xuyame1978-create/PricePilot/releases/latest) 下载名称以 `windows-x64-setup.exe` 结尾的安装包，双击安装到当前 Windows 用户，再从桌面打开「PricePilot 价有据」。安装包内含 Node.js。使用 64 位 Windows 10/11、.NET Framework 4.8 和 Microsoft Edge WebView2 运行时。
 
-同一用户覆盖安装后会继续使用安装目录中的 `private/workbench`。从源码版首次切换到安装版时，如需沿用已有账本，请先退出源码版并停止其本机服务，将原来的 `private/workbench` 复制到新安装目录（默认 `%LOCALAPPDATA%\Programs\PricePilot`）后再启动。
+从 v0.13.0 起，Windows 安装在独立的 PricePilot-T032 目录。首次从旧安装版升级时会自动复制原工作台的账本、模型配置和照片，后续更新沿用新目录中的 `private/workbench`。从源码版首次切换到安装版时，如需沿用已有账本，请先退出源码版并停止其本机服务，将原来的 `private/workbench` 复制到新安装目录（默认 `%LOCALAPPDATA%\Programs\PricePilot-T032`）后再启动。
 
 双击桌面或开始菜单的 **PricePilot 价有据** 打开 Windows 应用。左侧是窗口导航，首页可用门店、日期筛选本机账本，在商品明细中双击一行即可打开试卖记录。点「比价接口」可直接填写自己的 API。再次双击快捷方式会唤回已有窗口。
 

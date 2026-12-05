@@ -1,6 +1,7 @@
 @echo off
 setlocal
-set "installed=%LOCALAPPDATA%\Programs\PricePilot\build\desktop\PricePilot.exe"
+set "installed=%LOCALAPPDATA%\Programs\PricePilot-T032\build\desktop\PricePilot.exe"
+if not exist "%installed%" set "installed=%LOCALAPPDATA%\Programs\PricePilot\build\desktop\PricePilot.exe"
 if exist "%installed%" (
   start "" "%installed%"
   exit /b
