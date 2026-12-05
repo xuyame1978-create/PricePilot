@@ -52,8 +52,11 @@ function profitPanel(source){
   const rows=curve.rows, index=ProfitCurve.nearest(rows,saved.id===choice.id && saved.price!=null?saved.price:(data.recommended??rows[0].price));
   const preview=choice.mode==='preview', measure=preview?'每份贡献':fixed==null?'总贡献':'利润';
   const best=curve.winners[0], bestRow=rows[best];
-  const minY=Math.min(0,curve.bottom), maxY=Math.max(0,curve.top);
-  const low=minY===maxY?minY-100:minY, high=minY===maxY?maxY+100:maxY;
+  // Scale to the change in period profit so a shallow interior peak remains
+  // visible on a phone. Tick labels report the actual monetary range.
+  const pad=Math.max(1,(curve.top-curve.bottom)*.12);
+  const low=curve.bottom>0?Math.max(0,curve.bottom-pad):curve.bottom-pad;
+  const high=curve.top<0?Math.min(0,curve.top+pad):curve.top+pad;
   const x=p=>1000*(p-rows[0].price)/(rows[rows.length-1].price-rows[0].price);
   const y=v=>8+164*(high-v)/(high-low);
   const path=rows.map((r,i)=>(i?'L':'M')+x(r.price).toFixed(2)+' '+y(r.value).toFixed(2)).join(' ');
