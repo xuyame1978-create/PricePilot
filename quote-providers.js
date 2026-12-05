@@ -1,6 +1,7 @@
 'use strict';
 const {productSpec} = require('./web/model');
 const {drinkFamily} = require('./drink-menu');
+const {pageUnit} = require('./haina');
 const menuHost = 'https://www.nckfhsm.com';
 const smzdmUrl = 'https://openapi.smzdm.com/v1/agent/compare/price';
 
@@ -104,6 +105,13 @@ function providerEvidence(spec,group) {
     const context=[o.title,o.spec,o.currency+' '+o.price,o.terms||'购买条件待核'].filter(Boolean).join(' · ');
     const evidence={source,url:o.link,quote:context,context,label,observedAt:group.time};
     sources.push({source,url:o.link});
+    if(o.source==='海纳商品检索' || o.source==='海纳好价检索') {
+      const unit=o.source==='海纳商品检索' && pageUnit(spec.query,o);
+      if(unit && o.currency==='CNY')rows.push({...evidence,kind:'piece',product:spec.query,cents:Math.round(o.price*100),
+        unit,relation:'同品名同规格页面价',needsConfirmation:true,haina:true});
+      else leads.push(evidence);
+      continue;
+    }
     const sizeOk=menu && o.volume && (!spec.size || spec.size.kind==='volume' && spec.size.amount===o.volume);
     // A provider can explicitly report a regular single-sale price. Missing conditions remain unknown.
     const regular=!menu && /^(?:普通单买价|普通单件价|单件零售价|无条件单买价|门店普通单杯价)$/.test(o.terms);

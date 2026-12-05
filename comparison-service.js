@@ -1,6 +1,7 @@
 'use strict';
 const {worthBuy,isDrink,menuSearch} = require('./quote-providers');
 const {productSpec} = require('./web/model');
+const {searchHaina} = require('./haina');
 const defaults = {
   endpoint: '', method: 'GET', parameter: 'q', auth: 'bearer', header: 'X-API-Key',
   list: 'items', title: 'name', price: 'price', shop: 'shop', spec: 'spec',
@@ -69,6 +70,7 @@ function extract(raw, cfg) {
 function publicSettings(config) {
   const fields = Object.fromEntries(Object.keys(defaults).map(k => [k, config[k] ?? defaults[k]]));
   return {...fields, configured: !!config.endpoint, hasKey: !!config.secret,
+    haina:{configured:!!config.haina?.secret,product:!!config.haina?.product,discount:!!config.haina?.discount},
     retail:{appKey:config.retail?.appKey||'',configured:!!config.retail?.secret}};
 }
 module.exports = function comparisonService({read, write, protect, request, sign}) {
@@ -107,23 +109,46 @@ module.exports = function comparisonService({read, write, protect, request, sign
     await write(current);
     return probe?{settings:publicSettings(current),probe}:publicSettings(current);
   }
+  async function saveHaina(input) {
+    const current=await read();
+    if(input.remove===true) {
+      const next={...current};
+      delete next.haina;
+      await write(next);
+      return {settings:publicSettings(next)};
+    }
+    const key=String(input.key||'').trim(), query=String(input.probeQuery||'').trim();
+    if(!query || query.length>120)throw Error('请输入 1 至 120 字的试查品名和规格。');
+    if(key && !/^[!-~]{1,2048}$/.test(key))throw Error('请核对海纳 API Key，避免空格或换行。');
+    if(!key && !current.haina?.secret)throw Error('请输入海纳控制台签发的 API Key。');
+    const secret=key?await protect(key):current.haina.secret;
+    const probe=await searchHaina(query,{secret,product:input.product===true,discount:input.discount===true},request);
+    const next={...current,haina:{secret,product:probe.verified.includes('product'),discount:probe.verified.includes('discount')}};
+    await write(next);
+    return {settings:publicSettings(next),probe};
+  }
   async function handle(action, input = {}) {
-    if (action === 'save' || action==='save-retail') {
-      const result = saving.then(() => action==='save'?save(input):saveRetail(input));
+    const saves={save,'save-retail':saveRetail,'save-haina':saveHaina};
+    if (Object.hasOwn(saves,action)) {
+      const result = saving.then(() => saves[action](input));
       saving = result.catch(() => {});
       return result;
     }
     const cfg = await read();
     if (action === 'settings') return publicSettings(cfg);
-    if (!['lookup','retail','search'].includes(action)) throw Error('无法识别该比价操作。');
+    if (!['lookup','retail','search','haina'].includes(action)) throw Error('无法识别该比价操作。');
     const query = String(input.query || '').trim();
     if (!query || query.length > 120) throw Error('请输入 1 至 120 字的商品名称或规格。');
     if(action==='retail')return worthBuy(query,cfg.retail,request,sign,extract);
+    if(action==='haina')return searchHaina(query,cfg.haina,request);
     if(action==='lookup') {
       const drink=input.channel==='menu' || input.channel!=='retail' && isDrink(productSpec(query));
       const sources=[];
       if(drink)sources.push(['公开饮品菜单',menuSearch(query,request)]);
-      else if(cfg.retail?.secret)sources.push(['值得买',worthBuy(query,cfg.retail,request,sign,extract)]);
+      else {
+        if(cfg.haina?.secret)sources.push(['海纳',searchHaina(query,cfg.haina,request)]);
+        if(cfg.retail?.secret)sources.push(['值得买',worthBuy(query,cfg.retail,request,sign,extract)]);
+      }
       if(cfg.endpoint)sources.push(['自有接口',handle('search',{query})]);
       const results=await Promise.allSettled(sources.map(s=>s[1]));
       const offers=[],warnings=[],names=[];
@@ -135,7 +160,7 @@ module.exports = function comparisonService({read, write, protect, request, sign
         if(g.warning)warnings.push(g.warning);
         for(const o of g.offers)offers.push({...o,source:o.source||g.source});
       });
-      if(!sources.length)warnings.push('电商比价尚未授权。在「比价接口」填写值得买凭据或接入自己的报价服务。');
+      if(!sources.length)warnings.push('电商比价尚未授权。可在「比价接口」连接海纳、值得买或自有服务。');
       if(!drink && !offers.length && input.publicFallback===true) {
         const spec=productSpec(query),{searchMarket}=require('./market');
         const {referencePrice,usableQuote}=require('./web/model');

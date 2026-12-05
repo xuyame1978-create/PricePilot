@@ -5,7 +5,7 @@ const http = require('http');
 const https = require('https');
 const {windows} = require('./openai');
 const comparisonService = require('./comparison-service');
-async function request({url, body, header, auth, secret, format}) {
+async function request({url, body, header, auth, secret, format, timeout=20000}) {
   const headers = {Accept:format==='html'?'text/html':'application/json'};
   const target = new URL(url);
   if (secret) {
@@ -27,9 +27,9 @@ async function request({url, body, header, auth, secret, format}) {
       res.on('end', () => resolve({status:res.statusCode, raw:Buffer.concat(chunks).toString('utf8')}));
       res.on('error', () => reject(Error('比价接口的响应未完整收到或超过 2 MB。')));
     });
-    const deadline = setTimeout(() => req.destroy(Error('timeout')), 20000);
+    const deadline = setTimeout(() => req.destroy(Error('timeout')), timeout);
     req.on('close', () => clearTimeout(deadline));
-    req.on('error', err => reject(Error(err.message === 'timeout' ? '比价接口在 20 秒内没有响应。' :
+    req.on('error', err => reject(Error(err.message === 'timeout' ? '比价接口在 '+(timeout/1000)+' 秒内没有响应。' :
       err.message === 'too-large' ? '比价接口响应超过 2 MB。' : '无法连接比价接口，请检查地址与网络。')));
     req.end(body);
   });

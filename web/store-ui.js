@@ -74,6 +74,13 @@ function apiSettingsPage(s) {
   const input = (name,label,required=false) => `<label class="field"><span>${label}</span><input name="${name}" value="${esc(s[name])}" maxlength="160" ${required?'required':''}></label>`;
   const select = (name,label,options) => `<label class="field"><span>${label}</span><select name="${name}">${options.map(([v,n])=>`<option value="${v}" ${v===s[name]?'selected':''}>${n}</option>`).join('')}</select></label>`;
   return `<section class="store-page api-page"><a href="#price-compare">← 商品比价</a><div class="store-head"><div><h1>比价数据来源</h1><p>商品比价和新品定价共用这里的数据来源。</p></div></div>
+    <form id="haina-api-form" class="store-sheet"><h2>海纳 · 商品与好价检索</h2>
+    <p>${s.haina?.configured?'已连接：'+[s.haina.product?'商品检索 Pro':'',s.haina.discount?'好价检索 Pro':''].filter(Boolean).join('、')+'。':'粘贴海纳控制台签发的单个 API Key。'} <a href="https://ai.zhidemai.com/haina-platform/keys" target="_blank" rel="noopener noreferrer">海纳密钥管理</a></p>
+    <label class="field"><span>海纳 API Key</span><input name="key" type="password" autocomplete="new-password" maxlength="2048" placeholder="${s.haina?.configured?'留空沿用已保存的密钥':'在这台设备上输入密钥'}"></label>
+    <div class="store-links"><label><input type="checkbox" name="product" ${!s.haina?.configured||s.haina.product?'checked':''}> 商品检索 Pro · 页面价</label>
+    <label><input type="checkbox" name="discount" ${!s.haina?.configured||s.haina.discount?'checked':''}> 好价检索 Pro · 优惠与门槛</label></div>
+    <label class="field"><span>试查商品</span><input name="probe" maxlength="120" placeholder="输入品名和规格，例如三双装通勤棉袜"></label>
+    ${errLine}<div class="store-links"><button class="primary" value="test">连接并试查</button>${s.haina?.configured?'<button class="text" value="remove">移除海纳密钥</button>':''}</div><p role="status" aria-live="polite"></p></form>
     <section class="store-sheet"><h2>现制饮品菜单</h2><p>可直接查询「咖啡奶茶喝什么」收录的多品牌菜单。每条附商品页、杯量和参考价，具体门店活动需到店核实。</p><a href="#price-compare">查饮品报价 →</a></section>
     <form id="retail-api-form" class="store-sheet"><h2>电商跨平台比价 · 值得买</h2><p>${s.retail.configured?'已保存凭据，可试查权限。':'需向值得买申请「比价商品检索」权限。'} <a href="https://openapi.zhidemai.com/pages/rookie/1.新手指南.html" target="_blank" rel="noopener noreferrer">官方申请说明</a></p>
     <div class="api-grid"><label class="field"><span>App Key</span><input name="appKey" value="${esc(s.retail.appKey)}" maxlength="200" autocomplete="off"></label>
@@ -89,6 +96,27 @@ function apiSettingsPage(s) {
     <div class="api-grid">${input('list','报价列表路径')}${input('title','商品名称字段',true)}${input('price','报价字段',true)}${select('scale','返回价格单位',[['major','主币单位（人民币为元）'],['hundredth','百分之一主币单位（人民币为分）']])}${input('shop','店铺字段')}${input('spec','规格字段')}${input('terms','优惠或会员条件字段')}${input('link','商品链接字段')}${input('currency','币种字段')}${input('defaultCurrency','未返回币种时使用',true)}</div></details>
     <label class="field"><span>试查商品（可选）</span><input name="probe" maxlength="120" placeholder="输入你要核对的真实商品名称"></label>
     ${errLine}<div class="store-links"><button class="primary" value="save">保存接口</button><button class="secondary" value="test">保存并试查</button></div></form></section>`;
+}
+async function saveHainaForm(form,values,action) {
+  const remove=action==='remove';
+  if(!remove && !values.probe.trim())throw Error('请填写要试查的商品名称。');
+  if(!remove && !values.product && !values.discount)throw Error('请至少选择一项海纳检索。');
+  const status=form.querySelector('[role=status]'),buttons=[...form.querySelectorAll('button')];
+  buttons.forEach(b=>b.disabled=true);
+  form.querySelector('.error').textContent='';
+  status.textContent=remove?'正在移除…':'正在验证所选权限并查询报价…';
+  try {
+    const saved=await comparisonCall('save-haina',{remove,key:values.key,probeQuery:values.probe,product:!!values.product,discount:!!values.discount});
+    form.elements.key.value='';
+    compareState.settings=saved.settings;
+    ++searchSequence;compareState.busy=false;compareState.groups=[];
+    if(!form.isConnected || page!=='price-api')return;
+    if(remove){
+      compareState.channel='auto';notify('已移除海纳密钥');await loadComparisonPage('price-api');return;
+    }
+    compareState.groups=[saved.probe];compareState.terms=[saved.probe.query,''];compareState.channel='haina';
+    notify('已连接'+saved.probe.source+'，收到 '+saved.probe.total+' 条结果');go('price-compare');
+  } finally {status.textContent='';buttons.forEach(b=>b.disabled=false);}
 }
 async function saveRetail(form,values,action) {
   const query=values.probe.trim();
@@ -143,7 +171,7 @@ async function saveComparison(form, values, test) {
 function comparisonPage() {
   const queryInput = (name,label,value,optional) => `<label class="field"><span>${label}</span><input name="${name}" list="store-products" value="${esc(value)}" maxlength="120" ${optional?'':'required'} placeholder="输入品名和规格，或选择账本商品"></label>`;
   return `<section class="store-page"><div class="store-head"><div><h1>商品比价</h1><p>按商品核对品牌、平台、规格和购买条件。</p></div><a class="secondary link-btn" href="#price-api">管理比价接口</a></div>
-    <section class="store-sheet"><form id="compare-search"><label class="field"><span>查询范围</span><select name="channel">${[['auto','按商品自动选择'],['menu','现制饮品菜单'],['retail','电商平台报价'],...(compareState.settings.configured?[['custom','仅查自有接口']]:[])].map(([v,l])=>'<option value="'+v+'" '+(v===compareState.channel?'selected':'')+'>'+l+'</option>').join('')}</select></label><div class="api-grid">${queryInput('first','查询商品',compareState.terms[0],false)}${queryInput('second','对比商品（可选）',compareState.terms[1],true)}</div>
+    <section class="store-sheet"><form id="compare-search"><label class="field"><span>查询范围</span><select name="channel">${[['auto','按商品自动选择'],['menu','现制饮品菜单'],['retail','电商平台报价'],...(compareState.settings.haina?.configured?[['haina','仅查海纳']]:[]),...(compareState.settings.configured?[['custom','仅查自有接口']]:[])].map(([v,l])=>'<option value="'+v+'" '+(v===compareState.channel?'selected':'')+'>'+l+'</option>').join('')}</select></label><div class="api-grid">${queryInput('first','查询商品',compareState.terms[0],false)}${queryInput('second','对比商品（可选）',compareState.terms[1],true)}</div>
     <datalist id="store-products">${db.products.map(p=>`<option value="${esc(p.name)}"></option>`).join('')}</datalist>
     ${errLine}<button class="primary" ${compareState.busy?'disabled':''}>${compareState.busy?'正在查询…':'查询报价'}</button></form></section>
     <div id="comparison-output" aria-live="polite">${compareResults()}</div></section>`;
@@ -160,7 +188,7 @@ async function runComparison(first,second,channel='auto') {
   compareState.busy = true;
   if (page === 'price-compare') main.innerHTML = comparisonPage();
   const result = await Promise.all(terms.filter(Boolean).map(async query => {
-    try { return await comparisonCall(channel==='custom'?'search':'lookup',{query,channel,publicFallback:true}); }
+    try { return await comparisonCall(channel==='custom'?'search':channel==='haina'?'haina':'lookup',{query,channel,publicFallback:true}); }
     catch(e) { return {query,error:e.message}; }
   }));
   if (seq !== searchSequence) return;

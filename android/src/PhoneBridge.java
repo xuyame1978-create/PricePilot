@@ -157,7 +157,7 @@ public final class PhoneBridge {
             connection.setRequestMethod(body == null ? (search ? "DELETE" : "GET") : "POST");
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(15000);
-            connection.setReadTimeout(search || comparing ? 20000 : 100000);
+            connection.setReadTimeout(comparing ? Math.min(30000, Math.max(1000, input.optInt("timeout",20000))) : search ? 20000 : 100000);
             connection.setRequestProperty("Accept", search ? "application/json, text/event-stream" :
                 comparing && "html".equals(input.optString("format")) ? "text/html" : "application/json");
             if (search) {

@@ -128,7 +128,7 @@ function decide(facts,rows){
   return {price,floor,target,fee,margin,assumed,cost,contribution:contribution(price),test,testContribution:contribution(test),
     anchor:pick?.price??null,reference:pick?.row||null,count:cohort.length,evidence:cohort.map(o=>o.row).slice(0,12),
     unit:pick?.row.kind==='piece'?pick.row.unit:spec.size?spec.size.amount+spec.size.unit:'份',
-    basis:pick?(price>pick.price?'成本约束高于行情参照':pick.tier===2?'相似款试卖参照':pick.row.brand?'同名饮品菜单参照':pick.tier===1?'规格待核对的行情参照':'同款零售参照'):price?'成本试算':'待补成本'};
+    basis:pick?(price>pick.price?'成本约束高于行情参照':pick.tier===2?'相似款试卖参照':pick.row.brand?'同名饮品菜单参照':pick.row.haina?'同品名同规格页面价参照':pick.tier===1?'规格待核对的行情参照':'同款零售参照'):price?'成本试算':'待补成本'};
 }
 async function findRows(spec,search=searchMarket){
   const rows=[],warnings=[],leads=[],conditionalOffers=new Map();
@@ -272,19 +272,21 @@ async function advise(input,readModel,model,search){
   if(retail){
     market.rows=market.rows.filter(q=>{
       const quote=[q.context,q.quote].filter(Boolean).join(' '), pack=PP.countPack(quote);
-      return q.kind==='piece' && q.unit===retail.pack.sale && pack?.sale===q.unit && pack.count===retail.pack.count &&
+      const accepted=q.kind==='piece' && q.unit===retail.pack.sale && pack?.sale===q.unit && pack.count===retail.pack.count &&
         pack.piece===retail.pack.piece && !/会员|用券|满减|起购|起订/.test(quote);
+      if(!accepted && q.haina)(market.leads||=[]).push(q);
+      return accepted;
     });
   }
   const decision=applyOptions(decide(facts,market.rows),facts);
   if(market.conditionalOffers?.length)decision.conditionalOffers=market.conditionalOffers;
-  const others=[...(market.leads||[]),...market.rows.filter(row=>row.brand && !decision.evidence.includes(row))];
-  if(others.length)decision.otherOffers=others.slice(0,40);
+  const others=[...(market.leads||[]),...market.rows.filter(row=>(row.brand || row.haina) && !decision.evidence.includes(row))];
+  if(others.length)decision.otherOffers=others.slice(0,80);
   if(facts.costParts?.purchase!=null)decision.unit='件';
   if(facts.brief?.saleUnit)decision.unit=facts.brief.saleUnit;
   if(facts.brief?.retail){
     decision.retail=packPricing.analyze(decision,facts.brief.retail,facts.brief.quantity);
-    if(decision.price)return {facts,decision,model,warning:modelWarning,reply:'按整'+decision.unit+'试卖，包装数量、付款门槛和候选价的贡献已分别核算。'};
+    if(decision.price)return {facts,decision,model,warning:[modelWarning,market.warning].filter(Boolean).join(' '),reply:'按整'+decision.unit+'试卖，包装数量、付款门槛和候选价的贡献已分别核算。'};
   }
   return {facts,decision,model,warning:[modelWarning,market.warning].filter(Boolean).join(' '),reply:decision.options?
     (decision.basis==='候选价低档试卖'?'先从覆盖成本目标的最低候选价试卖，用实际成交核对更高档位。':'给出的候选价均未达到成本目标，建议先按成本目标试算。'):decision.price?
