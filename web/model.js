@@ -353,10 +353,17 @@ const PP = (() => {
         if (list * units - discount - refund !== net)
           throw Error('标价 × 件数 − 优惠 − 退款与净销售额不符。');
         const id = JSON.stringify([false, r.store_id, date, r.product_id, r.currency, list]);
+        let period;
+        if(r.trial_group || r.stock_status || r.waste_units){
+          if(!r.trial_group || r.trial_group.length>120 || !['full','stockout','unknown'].includes(r.stock_status) || !r.waste_units || !list)
+            throw Error('完整营业日的试卖组、供货状态（full/stockout/unknown）、报损件数和正标价须一起填写。');
+          period={label:r.trial_group,trialPrice:list,wasted:quantity(r.waste_units),availability:r.stock_status};
+        }
         if (result.has(id)) throw Error('表内有重复汇总项，请保留一个版本。');
         result.set(id, {
           id,
           kind: 'csv',
+          ...(period?{period}:{}),
           demo: false,
           date,
           store: r.store_id,

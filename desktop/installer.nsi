@@ -44,6 +44,7 @@ FunctionEnd
   !insertmacro ${action} "web" "${ROOT}\web" "store-ui.js"
   !insertmacro ${action} "web" "${ROOT}\web" "scenario-ui.js"
   !insertmacro ${action} "web" "${ROOT}\web" "hcmp.js"
+  !insertmacro ${action} "web" "${ROOT}\web" "demand.js"
   !insertmacro ${action} "web" "${ROOT}\web" "competition-ui.js"
   !insertmacro ${action} "" "${ROOT}" "photo-reader.js"
   !insertmacro ${action} "" "${ROOT}" "photo-store.js"

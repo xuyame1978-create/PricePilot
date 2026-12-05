@@ -26,7 +26,7 @@ function parseFields(text) {
   }
   return fields;
 }
-module.exports = function createService({ request, cloud, read, write, secretAction, fallbackKey, canRemember, comparison }) {
+module.exports = function createService({ request, cloud, read, write, secretAction, fallbackKey, canRemember, comparison, readProducts }) {
   let sessionKey = '';
   async function search(query,focus) {
     if(focus || !comparison)return searchMarket(query,focus);
@@ -92,7 +92,16 @@ module.exports = function createService({ request, cloud, read, write, secretAct
     if (action === 'advisor') {
       const reader=ready ? async (instructions,prompt)=>modelText(saved.provider,saved.model,prompt,saved.provider==='openai'?await getKey():'',instructions,true) : null;
       const trialSearch=(spec,facts)=>require('./haina-trial').searchTrial(spec,facts,comparison);
-      return require('./advisor').advise(input,reader,input.direct?'本机定价计算':saved.model,search,trialSearch);
+      const result=await require('./advisor').advise(input,reader,input.direct?'本机定价计算':saved.model,search,trialSearch);
+      if(!result.decision || !readProducts)return result;
+      const demand=require('./web/demand');
+      const owner=demand.match(await readProducts(),result.facts,input.productId);
+      const updated=demand.apply(result,owner);
+      if(updated.decision.demand?.price){
+        updated.reply='按本店已试售价比较了等长时段的销量和贡献，下一轮可复试平均贡献最高的一档。';
+      }
+      if(owner)updated.productId=owner.id;
+      return updated;
     }
     if (action === 'garment-photo') {
       if (!ready) throw Error('请先在「模型接入」启用能识图的模型。');

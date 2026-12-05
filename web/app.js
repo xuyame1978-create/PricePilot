@@ -155,16 +155,11 @@ function review(p) {
   const visible = rows.filter((r) => !storeFilter || r.store === storeFilter),
     units = visible.reduce((n, r) => n + r.units, 0);
   const last = p.plans[p.plans.length - 1];
-  const guidance = visible.length
-    ? new Set(visible.map((r) => r.store)).size > 1
-      ? '这些记录来自不同门店。请在同一门店按可比时段分别试价，并记录客流和优惠。'
-      : '继续记录这个试卖价在相近时段的成交、客流和优惠，观察贡献是否稳定。'
-    : '先记录营业日期、门店和实际售出的件数，试价时同步观察客流。';
   return `<div class="review-grid"><section><div class="page-title"><h1>试卖复盘</h1><select id="store-filter" aria-label="按门店筛选"><option value="">全部门店</option>${stores.map((s) => `<option ${s === storeFilter ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
   <div class="panel ledger"><h2>${esc(p.name)} · 试卖记录</h2>
   <div class="totals"><div><small>售出件数</small><b>${visible.length ? units : '—'} <em>件</em></b></div><div><small>总贡献</small><b>${visible.length ? fullPrice(visible.some((r) => r.cost == null) ? null : visible.reduce((n, r) => n + r.net - r.cost, 0)) : '—'}</b></div></div>
   ${recordTable(visible)}<p class="footnote">实收均价为净销售额 ÷ 售出件数。${p.report || p.garment ? '本表贡献扣除已售成本，报损另计入时段对照。' : ''}点击贡献可看明细。</p>
-  <div class="observation"><strong>建议继续观察</strong><p>${guidance}</p></div></div>
+  ${productDemandPanel(p,storeFilter)}</div>
   <section class="plan-summary"><div class="row"><h3>试卖计划</h3><a href="#compare">查看商品定价</a></div>${
     last
       ? `<p>已选试卖价 <strong>¥${compact(last.price)}</strong> · 保存时单件成本 ${fullPrice(last.cost)}</p><details><summary>查看已保存的试算（${p.plans.length}）</summary>${[
@@ -174,14 +169,14 @@ function review(p) {
           .map((s, reversedIndex) => {
             if (s.kind === 'garment') return `<p>${esc(s.basis)} · 试卖 ${fullPrice(s.price)} · 保存时单件贡献 ${fullPrice(s.contribution)} <button data-act="delete-plan" data-index="${p.plans.length - 1 - reversedIndex}">删除此试算</button></p>`;
             if (s.kind === 'report')
-              return `<p>参考报价试卖 ${fullPrice(s.price)} · 保存时单件成本 ${fullPrice(s.cost)} <button data-act="delete-plan" data-index="${p.plans.length - 1 - reversedIndex}">删除此试算</button></p>`;
+              return `<p>${s.demand?.price || s.advisor?.decision?.demand?.price ? '本店可比时段建议' : '参考价试卖'} ${fullPrice(s.price)} · 保存时单件成本 ${fullPrice(s.cost)} <button data-act="delete-plan" data-index="${p.plans.length - 1 - reversedIndex}">删除此试算</button></p>`;
             const c = PP.trial(s);
             return `<p>${esc(new Date(s.at).toLocaleDateString('zh-CN'))} · 试卖 ¥${compact(s.price)} · 假设 ¥${compact(s.prices[s.base])} 售 ${s.qty} 件，贡献 ${fullPrice(c.target)}；另一价位 ¥${compact(s.prices[1 - s.base])} ${c.needed === null ? '无法达到目标' : `至少 ${c.needed} 件，贡献 ${fullPrice(c.total)}`}。<button data-act="delete-plan" data-index="${p.plans.length - 1 - reversedIndex}">删除此试算</button></p>`;
           })
           .join('')}</details>`
       : '<p>当前没有已保存的试卖计划。</p>'
   }${p.deletedPlans?.length ? `<details><summary>已删除的试算（${p.deletedPlans.length}）</summary>${p.deletedPlans.map((s, i) => `<p>${esc(new Date(s.at).toLocaleString('zh-CN'))} · 试卖 ${fullPrice(s.price)} <button data-act="restore-plan" data-index="${i}">恢复试算</button></p>`).join('')}</details>` : ''}${p.garment ? '<a href="#garment-prices">查看服装成本与报价依据</a>' + observedTrials(p) : p.report ? reportReference(p) + button('article-cost', '补充或修改成本', 'secondary') + observedTrials(p) : ''}</section></section>
-  <aside class="panel entry"><h2>记一笔试卖</h2><form id="sale-form">${field('门店', 'store', '', { placeholder: '输入门店或网店名称' })}${field('营业日期', 'date', today(), { type: 'date' })}${amountField('折后实际成交单价（元）', 'price', '', { optional: !!(p.report || p.garment), placeholder: '输入实际收取的单价' })}<div class="pair">${amountField('售出件数', 'units', '', { min: p.report || p.garment ? 0 : 1, step: 1, max: 100000 })}${amountField('整笔优惠（元）', 'discount', '0', { max: 1e11 })}</div>${p.report || p.garment ? trialPeriodInputs(last?.price) : ''}<p class="footnote">${p.cost == null ? '成交价已含优惠。成本可稍后补充，贡献暂待核算。' : `成交价已含优惠。按当前成本 ${fullPrice(p.cost)} / 件记账。${p.garment ? (p.garment.feeBps == null ? '手续费率待补。' : '另按实收计 ' + compact(p.garment.feeBps) + '% 手续费。') : p.report?.advisor ? '另按试卖方案的 '+compact(p.report.advisor.decision.fee)+'% 计手续费。' : ''}`}</p>${errLine}<button class="primary wide">保存实际记录</button></form>${button('import', '导入收银表', 'secondary wide')}</aside></div>`;
+  <aside class="panel entry"><h2>记一笔试卖</h2><form id="sale-form">${field('门店', 'store', '', { placeholder: '输入门店或网店名称' })}${field('营业日期', 'date', today(), { type: 'date' })}${amountField('折后实际成交单价（元）', 'price', '', { optional: true, placeholder: '输入实际收取的单价' })}<div class="pair">${amountField('售出件数', 'units', '', { min: 0, step: 1, max: 100000 })}${amountField('整笔优惠（元）', 'discount', '0', { max: 1e11 })}</div>${trialPeriodInputs(last?.price)}<p class="footnote">${p.cost == null ? '成交价已含优惠。成本可稍后补充，贡献暂待核算。' : `成交价已含优惠。按当前成本 ${fullPrice(p.cost)} / 件记账。${p.garment ? (p.garment.feeBps == null ? '手续费率待补。' : '另按实收计 ' + compact(p.garment.feeBps) + '% 手续费。') : p.report?.advisor ? '另按试卖方案的 '+compact(p.report.advisor.decision.fee)+'% 计手续费。' : ''}`}</p>${errLine}<button class="primary wide">保存实际记录</button></form>${button('import', '导入收银表', 'secondary wide')}</aside></div>`;
 }
 function importBox() {
   preview = null;
@@ -197,7 +192,7 @@ function loadCsv(txt) {
   const records = PP.salesCsv(txt, p.name);
   preview = records;
   $('#preview').innerHTML =
-    `<section class="import-preview"><h3>核对导入 · ${records.length} 行</h3><p>${esc(p.name)} · 实际收银</p><p>门店取 store_id，件数取 units_sold。净销售额和变动成本沿用收银表。</p>${recordTable(records, true)}<p>按门店、日期、商品编号、币种和标价替换同一汇总项。</p>${button('apply-import', '确认导入', 'primary wide')}</section>`;
+    `<section class="import-preview"><h3>核对导入 · ${records.length} 行</h3><p>${esc(p.name)} · 实际收银</p><p>门店取 store_id，件数取 units_sold。净销售额和变动成本沿用收银表。</p>${recordTable(records, true)}<p>按门店、日期、商品编号、币种和标价替换同一汇总项。</p><details><summary>将本批完整营业日用于需求学习</summary><label><input type="checkbox" name="csvComplete"> 已核对：这些营业日等长、客流和促销可比，全部全程有货、无报损</label>${field('营业日对照组','csvGroup','',{optional:true,placeholder:'如：工作日整天'})}<p class="footnote">文件内逐行标明的时段优先。也可导入后在收银明细里逐条核对。</p></details>${button('apply-import', '确认导入', 'primary wide')}</section>`;
   content.querySelector('.error').textContent = '';
 }
 function details(p, recordId) {
@@ -239,7 +234,8 @@ function details(p, recordId) {
     );
   dialog(
     '收银明细',
-    `<dl class="record-details">${items.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`,
+    `<dl class="record-details">${items.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+    <form id="learning-period" data-id="${esc(r.id)}">${trialPeriodInputs(r.list??r.price,r.period)}${errLine}<button class="secondary">保存时段核对</button></form>`,
   );
 }
 function render(dest) {
@@ -300,6 +296,7 @@ async function act(action, el) {
     case 'advisor-resume': resumePricing(p);break;
     case 'advisor-from-report': resumePricing(null);break;
     case 'advisor-adopt': await adoptAdvisor(el);break;
+    case 'adopt-demand': await adoptDemand(p);break;
     case 'advisor-clear': if(!advisorBusy){conversation=newConversation();advisorError='';chatDraft='';trialDraft=null;db.resumeLatestPricing=false;rememberConversation();repaintAdvisor();await persist();}break;
     case 'reload':
       location.reload();
@@ -417,9 +414,14 @@ async function act(action, el) {
         updated = 0,
         unchanged = 0;
       const items = new Map(p.records.map((r) => [r.id, r]));
+      const declared=content.querySelector('[name=csvComplete]')?.checked;
+      const label=content.querySelector('[name=csvGroup]')?.value.trim();
+      if(declared && !label){preview=batch;throw Error('请填写本批收银完整营业日的对照组名称。');}
       for (const r of batch) {
         const prev = items.get(r.id);
-        if (prev && Object.keys(r).every((k) => r[k] === prev[k])) {
+        if(!r.period && declared)r.period={label,trialPrice:r.list,wasted:0,availability:'full'};
+        if(!r.period && prev?.period)r.period=prev.period;
+        if (prev && Object.keys(r).every((k) => k==='period'?JSON.stringify(r.period)===JSON.stringify(prev.period):r[k]===prev[k])) {
           unchanged++;
           continue;
         }
@@ -434,6 +436,7 @@ async function act(action, el) {
         items.set(r.id, { ...r, at, batchId, history });
       }
       p.records = [...items.values()];
+      refreshDemand(p);
       storeFilter = '';
       await persist();
       render('review');
@@ -527,6 +530,14 @@ document.addEventListener('submit', async (e) => {
     if(form.id==='advisor-chat'){await askAdvisor(v.message);return;}
     if(form.id==='advisor-trial'){await askAdvisor('',v,null,true);return;}
     if(form.id==='advisor-direct'){await askAdvisor('',v);return;}
+    if(form.id==='learning-period'){
+      const row=p.records.find(r=>r.id===form.dataset.id && !r.demo);
+      if(!row)throw Error('请重新选择要核对的记录。');
+      if(v.completePeriod && row.kind==='csv' && PP.money(v.trialPrice)!==row.list)throw Error('收银日汇总的试卖挂牌价须与该行标价一致。');
+      const updated=collectTrialPeriod(p,{...v,date:row.date},row.store,row.id);
+      if(updated.period)row.period=updated.period;else delete row.period;
+      refreshDemand(p);await persist();modal.close();render('review');notify('已按核对后的时段更新建议');return;
+    }
     if (form.id==='garment-intake') { if (!v.description.trim()) throw Error('请先描述进货。');startGarment(v.description);return; }
     if (form.id==='garment-profile-form') { await saveGarmentProfile(v);return; }
     if (form.id==='garment-quote-form') { await saveQuote(p,form,v);return; }
@@ -554,6 +565,7 @@ document.addEventListener('submit', async (e) => {
             r.cost = p.cost * r.units + (r.fee||0);
           }
         }
+      refreshDemand(p,p.cost);
       await persist();
       render();
       notify('本店成本已保存');
@@ -568,12 +580,12 @@ document.addEventListener('submit', async (e) => {
     if (form.id === 'sale-form') {
       const store = v.store.trim();
       if (!store) throw Error('请输入门店名称。');
-      const units = PP.quantity(v.units, !!((p.report || p.garment) && v.completePeriod)),
+      const units = PP.quantity(v.units, !!v.completePeriod),
         price = units ? PP.money(v.price, '实际成交单价') : null,
         discount = PP.money(v.discount, '优惠', 1e11);
       if (!units && (v.price || discount)) throw Error('零销量时请留空实际成交价，优惠填 0。');
       const period = collectTrialPeriod(p, v, store);
-      const feeBps=p.garment?.feeBps??p.report?.advisor?.decision.fee;
+      const feeBps=p.garment?.feeBps??p.report?.advisor?.decision.fee??p.report?.feeBps;
       const fee=feeBps==null?null:Math.round((price||0)*units*feeBps/10000);
       p.records.push({
         ...period,
@@ -593,6 +605,7 @@ document.addEventListener('submit', async (e) => {
         source: '店主手动记录',
         at: stamp(),
       });
+      refreshDemand(p);
       await persist();
       storeFilter = '';
       render();

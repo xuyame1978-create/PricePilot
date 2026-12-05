@@ -4,7 +4,7 @@ const path = require('path');
 const dest = process.argv[2];
 const root = path.dirname(__dirname);
 fs.mkdirSync(dest, { recursive: true });
-for (const file of ['model.js', 'hcmp.js', 'competition-ui.js', 'photo.js', 'photo-ui.js', 'garment.js', 'garment-ui.js', 'ai-ui.js', 'advisor-ui.js', 'report-ui.js', 'store-ui.js', 'scenario-ui.js', 'app.js', 'style.css'])
+for (const file of ['model.js', 'demand.js','hcmp.js', 'competition-ui.js', 'photo.js', 'photo-ui.js', 'garment.js', 'garment-ui.js', 'ai-ui.js', 'advisor-ui.js', 'report-ui.js', 'store-ui.js', 'scenario-ui.js', 'app.js', 'style.css'])
   fs.copyFileSync(path.join(root, 'web', file), path.join(dest, file));
 const html = fs.readFileSync(path.join(root, 'web/index.html'), 'utf8')
   .replace('<script src="/ai-ui.js"', '<link rel="stylesheet" href="/phone.css" />\n    <script src="/phone.js" defer></script>\n    <script src="/ai-ui.js"');
@@ -19,7 +19,7 @@ const bundle = [...modules.map(name => [name, path.join(root, name + '.js')]),
     fs.readFileSync(file, 'utf8') + '\n}').join(',\n');
 fs.writeFileSync(path.join(dest, 'phone.js'), `(() => {
   const modules = {${bundle}};
-  const loaded = { './web/model': PP };
+  const loaded = { './web/model': PP, './web/demand': Demand };
   function require(name) {
     if (name === './web/garment') return Garment;
     if (name === './market-transport') return require('./native').exchange;

@@ -158,7 +158,7 @@ function reportReference(p) {
 function singlePricePage(p) {
   return `<div class="article-sheet"><h1>${esc(p.name)}</h1><div class="article-price"><span>已采用的试卖价</span><h2>${compact(p.report.price)} 元 / ${esc(p.report.unit)}</h2>
   ${p.cost == null ? '' : `<p>单件变动成本 ${fullPrice(p.cost)} · 单件贡献 ${fullPrice(p.report.price - p.cost - Math.round(p.report.price*(p.report.advisor?.decision.fee||0)/10000))}</p>`}</div>
-  <div class="hero-actions"><a class="primary link-btn" href="#review">记录实际成交</a>${productBoard(p)?boardButton('product-'+p.id):''}${window.pricePilotRequest?'':button('advisor-resume','和 AI 继续定价','secondary')}${button('article-cost', p.cost == null ? '补充成本' : '修改成本', 'secondary')}</div><details class="article-evidence"><summary>查看报价依据</summary>${reportReference(p)}</details></div>`;
+  <div class="hero-actions"><a class="primary link-btn" href="#review">记录实际成交</a>${productBoard(p)?boardButton('product-'+p.id):''}${window.pricePilotRequest?'':button('advisor-resume','和 AI 继续定价','secondary')}${button('article-cost', p.cost == null ? '补充成本' : '修改成本', 'secondary')}</div>${productDemandPanel(p)}<details class="article-evidence"><summary>查看报价依据</summary>${reportReference(p)}</details></div>`;
 }
 async function useArticle(v) {
   const r = analysis.rows[analysis.recommendation?.index],
@@ -203,7 +203,7 @@ async function saveReportPlan(name,price,cost,ref,p){
   p.prices = [price];
   p.report = ref;
   p.cost = cost;
-  p.plans.push({ kind: 'report', price, cost, at: stamp(), ...(ref.advisor?{advisor:ref.advisor}:{}) });
+  p.plans.push({ kind: 'report', price, cost, at: stamp(), ...(ref.demand?{demand:ref.demand}:{}), ...(ref.advisor?{advisor:ref.advisor}:{}) });
   db.current = p.id;
   if(ref.advisor && db.latestPricing?.decision===ref.advisor.decision){
     db.latestPricing.sourceId=p.id;db.latestPricing.saved=true;
@@ -220,23 +220,26 @@ function refreshArticleInputs(form) {
   $('#article-answer').innerHTML = articleAnswer(r);
   form.querySelector('.article-margin').textContent = articleMargin(r);
 }
-function trialPeriodInputs(trialPrice) {
-  return `<details class="period-fields"><summary>记录可比试卖时段（选填）</summary>
-    <p class="footnote">完整时段即使零销量也可记录：成交价留空，售出填 0，按实际报损核算。</p><label><input name="completePeriod" type="checkbox"> 本笔覆盖完整时段，客流与同组时段相近</label>
-    ${field('对照组（同门店、等长时段使用同一名称）', 'periodLabel', '', { optional: true, placeholder: '如：工作日 8–10 点' })}
-    <div class="pair">${amountField('该时段试卖挂牌价', 'trialPrice', trialPrice == null ? '' : compact(trialPrice), { optional: true, min: 0.01 })}
-    ${amountField('确认报损件数', 'wasted', '', { optional: true, step: 1, max: 100000 })}</div></details>`;
+function trialPeriodInputs(trialPrice,period) {
+  const price=period?.trialPrice??trialPrice;
+  const availability=period?(period.availability||'unknown'):'full';
+  return `<details class="period-fields" ${period?'open':''}><summary>按完整时段学习需求（可选）</summary>
+    <p class="footnote">整段零销量也可记录。单笔小票请只记实际成交。</p><label><input name="completePeriod" type="checkbox" ${period?'checked':''}> 本笔覆盖完整时段，与同组时段等长，客流和促销条件相近</label>
+    <label class="field"><span>时段内供货情况</span><select name="availability">${[['full','全程有货'],['stockout','中途缺货／断码'],['unknown','待确认']].map(([v,s])=>`<option value="${v}" ${v===availability?'selected':''}>${s}</option>`).join('')}</select></label>
+    ${field('对照组（同门店、等长时段使用同一名称）', 'periodLabel', period?.label||'', { optional: true, placeholder: '如：工作日 8–10 点' })}
+    <div class="pair">${amountField('该时段试卖挂牌价', 'trialPrice', price == null ? '' : compact(price), { optional: true, min: 0.01 })}
+    ${amountField('确认报损件数', 'wasted', period?.wasted??'', { optional: true, step: 1, max: 100000 })}</div></details>`;
 }
-function collectTrialPeriod(p, v, store) {
-  if ((!p.report && !p.garment) || !v.completePeriod) return {};
+function collectTrialPeriod(p, v, store, recordId) {
+  if (!v.completePeriod) return {};
   const label = v.periodLabel.trim();
   if (!label || !v.trialPrice || v.wasted === '') throw Error('请填写对照组、挂牌价和实际报损件数。');
   const trialPrice = PP.money(v.trialPrice),
     wasted = PP.quantity(v.wasted);
   if (!trialPrice) throw Error('试卖挂牌价须大于零。');
-  if (p.records.some((r) => r.store === store && r.date === v.date && r.period?.label === label))
+  if (p.records.some((r) => r.id!==recordId && r.store === store && r.date === v.date && r.period?.label === label))
     throw Error('该门店、日期和对照时段已记录。');
-  return { period: { label, trialPrice, wasted } };
+  return { period: { label, trialPrice, wasted,availability:v.availability } };
 }
 function observedTrials(p) {
   const groups = new Map();
@@ -258,12 +261,85 @@ function observedTrials(p) {
     const results = [...prices].map(([price, e]) => ({ price, ...e, avg: Math.round(e.sum / e.count) }));
     for (const e of results)
       html += `<p>${fullPrice(e.price)} · ${e.count} 个时段 · 平均贡献 ${e.missing ? '成本待补' : fullPrice(e.avg)}</p>`;
-    if (results.length > 1 && results.every((e) => !e.missing)) {
-      const max = Math.max(...results.map((e) => e.avg)),
-        best = results.filter((e) => e.avg === max);
-      html += `<strong>${best.length === 1 ? `已试价中 ${fullPrice(best[0].price)} 的平均时段贡献最高` : '最高平均时段贡献并列'}。</strong>`;
-    }
   }
-  return `<section class="period-summary"><h3>本店试卖时段</h3>${html || '<p>记录这个售价在完整时段的实收与报损，即可查看时段贡献。</p>'}
-    <p class="footnote">每时段贡献 = 实收 − 已售变动成本 − 已确认报损成本。按实际记录的时段取平均。</p></section>`;
+  return html?`<details class="period-summary"><summary>查看记录当时的时段贡献</summary>${html}
+    <p class="footnote">使用记录当时的成本，包含有缺货的时段。下一轮建议另按当前成本和可比时段计算。</p></details>`:'';
+}
+
+function productStudy(p,store=''){
+  const g=p.garment,d=p.report?.advisor?.decision,f=p.report?.advisor?.facts;
+  const fee=g?.feeBps??d?.fee??p.report?.feeBps??0,cost=g?Garment.trialTerms(g)?.variable:p.cost;
+  const margin=f?.margin?PP.money(f.margin):0;
+  const minimum=cost!=null && margin && fee+margin<10000?Math.ceil(cost*10000/(10000-fee-margin)):0;
+  const candidates=g?PP.pricingOptions(g.description).prices:d?.options?.map(o=>o.price)||[];
+  return {cost,fee,candidates,unit:g?'件':p.report?.unit||'件',study:Demand.evaluate(p,{cost,fee,minimum,candidates,store})};
+}
+function demandPanel(study,unit,base,fee,cost,candidates=[]){
+  if(!study)return '';
+  const fmt=n=>Number(n.toFixed(2)).toLocaleString('zh-CN',{maximumFractionDigits:2});
+  const rows=study.groups.map(g=>{
+    const lines=g.levels.map(l=>`<tr><td>${fullPrice(l.price)}</td><td>${l.n}</td><td>${fmt(l.meanUnits)}</td><td>${l.mean==null?'成本待补':fullPrice(Math.round(l.mean))}</td></tr>`).join('');
+    return `<p><b>${esc(g.store)} · ${esc(g.label)}${g.sku?' · '+esc(g.sku):''}</b>${g.winner?' · 本组建议 '+fullPrice(g.winner):''}</p>
+      <div class="table-wrap"><table><thead><tr><th>试卖挂牌价</th><th>完整时段</th><th>平均销量（${esc(unit)}）</th><th>平均时段贡献</th></tr></thead><tbody>${lines}</tbody></table></div>`;
+  }).join('');
+  const excluded=Object.entries(study.excluded).map(([s,n])=>esc(s)+' '+n+' 条').join('、');
+  let next='';
+  if(!study.price){
+    const prices=Demand.experiment(base,fee,cost,candidates);
+    const g=study.groups[0];
+    if(study.conflict)next='门店或时段的结果不同，请按上表分别安排下一轮试卖。';
+    else if(g && !g.enough){
+      const short=g.levels.find(l=>l.n<2);
+      next=short?'下一轮在「'+esc(g.store)+' · '+esc(g.label)+'」以 '+fullPrice(short.price)+' 再记录一个完整时段。':'本组还缺第二个售价的记录，请在相同条件下交替试卖。';
+    }else if(g)next='当前样本在贡献、成本底线或候选价约束下未给出唯一可采用的售价，请继续对照。';
+    else next='先在同一门店、相近客流和优惠条件下交替试两个价格；每档至少记录两个等长、全程有货的时段，零销量也计入。';
+    if(prices && !g)next+=' 可试 '+fullPrice(prices[0])+' 和 '+fullPrice(prices[1])+'。'+(candidates.includes(prices[1])?'第二档取自候选价。':'第二档为上调约 10% 的试验设置。');
+  }
+  return `<section class="period-summary demand-panel"><h3>实际销量与下一轮定价</h3>
+    ${study.price?`<p><strong>推荐复试 ${fullPrice(study.price)} / ${esc(unit)}</strong>。在可比的已试价格中，这一档平均时段贡献最高。</p>`:`<p>${next}</p>`}
+    ${rows}${excluded?'<p class="footnote">未计入对照：'+excluded+'。</p>':''}
+    ${study.unconfirmed?.length?`<details><summary>待核对时段的实际成交</summary><p>只统计有记录的日期。可在收银明细补上完整时段和供货情况。</p>${study.unconfirmed.map(a=>'<p>'+esc(a.store)+' · '+(a.kind==='csv'?'收银标价':'实际成交单价')+' '+fullPrice(a.price)+' · '+a.days+' 个有记录日期，售出 '+a.units+' '+esc(unit)+'，净实收 '+fullPrice(a.net)+'</p>').join('')}</details>`:''}
+    ${rows?'<p class="footnote">每档取最近最多 8 个完整时段。按实收减当前费率、已售和报损的当前成本后，比较每时段平均贡献。建议适用于相同促销与供货条件，固定开支另计。</p>':''}</section>`;
+}
+function productDemandPanel(p,store=''){
+  const {cost,fee,unit,study,candidates}=productStudy(p,store);
+  const adopted=p.plans?.[p.plans.length-1]?.price??p.report?.price;
+  const allow=study.price && study.price!==adopted && (!store || productStudy(p).study.price===study.price);
+  return demandPanel(study,unit,adopted,fee,cost,candidates)+(allow?button('adopt-demand','采用本店试卖建议','secondary'):'');
+}
+function refreshDemand(p,updatedCost){
+  const refresh=(snapshot,sourceId)=>{
+    if(!snapshot?.decision || !snapshot.facts || Demand.match(db.products,snapshot.facts,sourceId)?.id!==p.id)return snapshot;
+    return Demand.apply(snapshot,p,updatedCost);
+  };
+  if(db.latestPricing){
+    const last=refresh(db.latestPricing,db.latestPricing.sourceId);
+    if(last!==db.latestPricing && last.decision.price!==db.latestPricing.decision.price)last.saved=false;
+    db.latestPricing=last;
+  }
+  if(conversation.result){
+    const previous=conversation.result;
+    conversation.result=refresh(previous,conversation.sourceId);
+    if(conversation.result!==previous)conversation.facts=conversation.result.facts;
+    if(conversation.result.decision.price!==previous.decision.price)conversation.saved=false;
+    rememberConversation();
+  }
+}
+async function adoptDemand(p){
+  const {study,cost,fee,unit}=productStudy(p),price=study.price;
+  if(!price || p.plans?.[p.plans.length-1]?.price===price)return;
+  if(p.garment){go('garment-prices');return;}
+  const prior=p.report?.advisor, updated=prior?Demand.apply(prior,p,cost):null;
+  const advisor=updated?.decision.price===price && updated.decision.cost===cost?updated:null;
+  const ref={product:p.name,price,unit,source:'本店可比试卖时段',method:'本店可比时段贡献',quote:'按同店等长时段的实收、销量与报损比较。',date:stamp(),
+    demand:study,feeBps:fee,...(advisor?{advisor}:{})};
+  refreshDemand(p);
+  if(db.latestPricing?.decision.price===price && Demand.match(db.products,db.latestPricing.facts,db.latestPricing.sourceId)?.id===p.id){
+    db.latestPricing.sourceId=p.id;db.latestPricing.saved=true;
+  }
+  if(conversation.result?.decision.price===price && Demand.match(db.products,conversation.facts,conversation.sourceId)?.id===p.id){
+    conversation.sourceId=p.id;conversation.saved=true;rememberConversation();
+  }
+  await saveReportPlan(p.name,price,cost,ref,p);
+  render('compare');notify('已采用本店试卖建议');
 }

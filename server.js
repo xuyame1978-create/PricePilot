@@ -10,13 +10,14 @@ const base = `http://127.0.0.1:${port}`;
 const directory = process.env.PRICEPILOT_DATA_DIR || path.join(__dirname, 'private', 'workbench');
 const stateFile = path.join(directory, 'workspace.json');
 const comparison = require('./comparison-store')(directory);
-const modelService = require('./ai')(directory,comparison);
+const modelService = require('./ai')(directory,comparison,()=>readState().data?.products||[]);
 const routes = {
   '/': 'web/index.html',
   '/app.js': 'web/app.js',
   '/store-ui.js': 'web/store-ui.js',
   '/scenario-ui.js': 'web/scenario-ui.js',
   '/hcmp.js': 'web/hcmp.js',
+  '/demand.js': 'web/demand.js',
   '/competition-ui.js': 'web/competition-ui.js',
   '/advisor-ui.js':'web/advisor-ui.js',
   '/ai-ui.js': 'web/ai-ui.js',

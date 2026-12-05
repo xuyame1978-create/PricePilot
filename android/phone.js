@@ -15,6 +15,7 @@ const comparison = require('./comparison-service')({
 });
 const service = createService({
   comparison,
+  readProducts:async()=>(await nativeCall('readWorkspace')).data?.products||[],
   request: (url, body) => modelResponse('ollama', { url, body }),
   cloud: (route, key, body) => modelResponse('openai', { route, key, body }),
   read: () => nativeCall('readModel'),

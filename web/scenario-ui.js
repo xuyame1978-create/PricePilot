@@ -7,7 +7,7 @@ function advisorBoard(snapshot,name,cost) {
   if(!snapshot?.decision?.price)return null;
   const {facts,decision}=snapshot, brief=facts.brief;
   const prices=boardPrices([...(brief?.prices||[]),decision.price,decision.test]);
-  return {name,stock:brief?.quantity??null,cost,prices,unit:decision.retail?.pack.sale||brief?.saleUnit||(facts.hainaTrial?decision.unit:'件'),demo:!!decision.retail?.demo,days:decision.retail?.days||null,recommended:decision.price,test:decision.test??null,
+  return {name,stock:brief?.quantity??null,cost,prices,demand:decision.demand,unit:decision.retail?.pack.sale||brief?.saleUnit||(facts.hainaTrial?decision.unit:'件'),demo:!!decision.retail?.demo,days:decision.retail?.days||null,recommended:decision.price,test:decision.test??null,
     offers:HCMP.advisorOffers(facts,decision),equivalence:decision.retail?.equivalence,
     feeBps:facts.fee==='' || facts.fee==null ? null : decision.fee};
 }
@@ -15,8 +15,17 @@ function boardPrices(values) {
   return [...new Set(values.filter(n=>Number.isSafeInteger(n) && n>0))].sort((a,b)=>a-b);
 }
 function productBoard(p) {
-  if(!p.garment)return advisorBoard(p.report?.advisor,p.name,p.cost);
-  return HCMP.garmentBoard(p,Garment);
+  let data=p.garment?HCMP.garmentBoard(p,Garment):advisorBoard(Demand.apply(p.report?.advisor,p,p.cost),p.name,p.cost);
+  if(!data && !p.garment && p.records?.length && p.prices?.length){
+    data={name:p.name,unit:p.report?.unit||'件',cost:p.cost,feeBps:p.report?.feeBps??null,stock:null,
+      prices:boardPrices(p.prices),recommended:p.plans?.at(-1)?.price??p.report?.price,offers:[]};
+  }
+  if(data && !data.demo){
+    const {study}=productStudy(p);
+    data.demand=study;
+    if(study.price){data.recommended=study.price;data.prices=boardPrices([...data.prices,study.price]);}
+  }
+  return data;
 }
 function boardSources() {
   const sources=[];
@@ -26,7 +35,7 @@ function boardSources() {
   if(db.scenarioBoard)sources.push({key:'draft',type:'独立试算',data:db.scenarioBoard,owner:db.scenarioBoard});
   for(const p of db.products){
     const data=productBoard(p);
-    if(data)sources.push({key:'product-'+p.id,type:'商品账本',data,owner:p.garment || p.report.advisor});
+    if(data)sources.push({key:'product-'+p.id,type:'商品账本',data,owner:p.garment || p.report?.advisor || p});
   }
   return sources;
 }
@@ -35,7 +44,7 @@ function followBoard(key) {
   db.activeBoard=key;
 }
 async function syncAdvisorBoard(result) {
-  db.latestPricing={facts:result.facts,decision:result.decision,model:result.model,warning:result.warning,sourceId:conversation.sourceId,competition:result.competition};
+  db.latestPricing={facts:result.facts,decision:result.decision,model:result.model,warning:result.warning,demandInitialWarning:result.demandInitialWarning,sourceId:conversation.sourceId,competition:result.competition};
   db.resumeLatestPricing=true;
   followBoard('chat');
   if(page==='scenarios'){
@@ -125,10 +134,10 @@ function scenarioPage() {
     const complete=selected.key==='chat' && db.latestPricing
       ?`<form id="board-complete">${d.stock==null?amountField('这批有多少'+unit+'？','stock','',{min:1,max:100000,step:1}):''}${d.cost==null?amountField('每件已知变动成本（元）','cost',''):''}${errLine}<button class="primary">更新定价与看板</button></form>`
       :button('board-edit','填写缺少的参数','secondary');
-    return `<section class="scenario-page">${heading}<div class="board-box"><h2>补充${missing}即可查看销量情景</h2>${complete}</div></section>`;
+    return `<section class="scenario-page">${heading}${demandPanel(d.demand,d.unit,d.recommended,d.feeBps,d.cost,d.prices)}<div class="board-box"><h2>补充${missing}即可查看销量情景</h2>${complete}</div></section>`;
   }
   const rows=boardRows(d);
-  return `<section class="scenario-page">${heading}${competitionPanel(selected)}
+  return `<section class="scenario-page">${heading}${demandPanel(d.demand,d.unit,d.recommended,d.feeBps,d.cost,d.prices)}${competitionPanel(selected)}
     <div class="board-switch" role="group" aria-label="选择销量情景">${PP.salesAssumptions.map(({label,percent})=>`<button type="button" data-act="board-band" data-band="${label}" aria-pressed="${label===boardBand}"><span>${label}</span><small>${boardNumber.format(rows.find(r=>r.label===label).units)} ${unit} · ${percent}%</small></button>`).join('')}</div>
     <div id="board-plot" aria-live="polite">${boardChart(d,rows)}</div>
     <p class="board-assumption">销量按库存比例四舍五入到整${unit}。同一情景的各售价使用相同销量，实际需求待试卖验证。</p>

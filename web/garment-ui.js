@@ -163,7 +163,7 @@ function candidateEvidence(p,ref,custom=false) {
   const g=p.garment,t=Garment.terms(g);
   return `<details class="garment-basis"><summary>查看${custom?'自定售价':'推荐价'}依据</summary>
   ${custom?'<p>售价和假设销量由店主输入。以下行情供对照。</p>':''}
-  ${ref?.market!=null?`<p>${ref.match==='exact'?'已核对同款':'仅有相似款'}的普通单件含运价按不同价位排序，取中间偏低一档，市场参照为 ${garmentMoney(ref.market)}。</p>`:'<p>尚无已核实的市场参照。按已知变动成本 ÷（1 − 试算手续费率 − 暂定目标贡献率 20%）计算起点。</p>'}
+  ${ref?.demand?.price?'<p>采用本店等长试卖时段的销量及贡献，详见上方对照。</p>':ref?.market!=null?`<p>${ref.match==='exact'?'已核对同款':'仅有相似款'}的普通单件含运价按不同价位排序，取中间偏低一档，市场参照为 ${garmentMoney(ref.market)}。</p>`:'<p>尚无已核实的市场参照。按已知变动成本 ÷（1 − 试算手续费率 − 暂定目标贡献率 20%）计算起点。</p>'}
   ${ref?.basis==='候选价低档试卖'?'<p>从店主给定的候选售价中，选择达到上述目标且贡献为正的最低一档。</p>':''}
   <p>单件贡献 = 售价 − 拿货价 − 其他单件变动成本 − 手续费。手续费按售价乘费率，四舍五入到分。</p><p>每件拿货 ${garmentMoney(g.purchase)}，其他变动成本 ${garmentMoney(g.extra)}，成交手续费 ${g.feeBps==null?'待补':compact(g.feeBps)+'%'}。固定成本另计。</p>
   ${g.quotes.map(q=>evidenceRow(p,q,ref,false)).join('')}</details>`;
@@ -181,6 +181,7 @@ function garmentsPrices(p) {
     <div class="garment-toolbar"><a href="#garment-profile">修改商品档案</a><a href="#garment-quotes">核对同行报价（${g.quotes.length}）</a><a href="#review">试卖记录与收银导入</a>${productBoard(p)?boardButton('product-'+p.id):''}</div>
     <div class="garment-floor"><div><span>已知成本的单件保本线</span><h2>${t?garmentMoney(t.floor):'进货价待补'}</h2></div>
     <div><p>（进货价 + 其他单件变动成本）÷（1 − 手续费率），向上取整到分。</p><small>${g.extra==null?'其他费用待补，暂按 0 元。':''}${g.feeBps==null?'手续费待补，暂按 0%。':''} 固定成本另计。</small></div></div>
+    ${demandPanel(ref?.demand,'件',ref?.price,g.feeBps,t?.variable,PP.pricingOptions(g.description).prices)}
     <form id="garment-trial"><div class="garment-cards"><section class="panel"><h2>推荐试卖方案</h2><h3>${ref?.price!=null?garmentMoney(ref.price)+' / 件':'待补推荐依据'}</h3>
       <p>${esc(ref?.basis||'可填写自定售价试算。')}</p>
       ${amountField('参照方案假设销量（件）','referenceUnits',trial.referenceUnits??'',{min:0,max:g.quantity??100000,step:1,optional:true})}
@@ -223,9 +224,10 @@ async function submitTrial(p,v,intent) {
     const units=intent==='adoptCustom'?trial.units:trial.referenceUnits;
     p.plans.push({kind:'garment',price,cost:Garment.trialTerms(g).variable,at:stamp(),units,feeBps:g.feeBps,
       purchase:g.purchase,extra:g.extra,floor:Garment.trialTerms(g).floor,
-      evidence:intent==='adoptReference' ? g.quotes.filter(q=>ref.compared.includes(q.id)).map(q=>({id:q.id,source:q.source,excerpt:q.raw,listing_price_yuan:Garment.yuan(q.price),shipping_yuan:Garment.yuan(q.shipping),match_type:q.match,conditions:q.conditions})) : [],
+      evidence:intent==='adoptReference' && !ref.demand?.price ? g.quotes.filter(q=>ref.compared.includes(q.id)).map(q=>({id:q.id,source:q.source,excerpt:q.raw,listing_price_yuan:Garment.yuan(q.price),shipping_yuan:Garment.yuan(q.shipping),match_type:q.match,conditions:q.conditions})) : [],
       contribution:Garment.scenario(g,price).contribution,basis:intent==='adoptCustom'?'店主自定':ref.basis,
-      quoteIds:intent==='adoptCustom'?[]:ref.selected.slice()});
+      ...(intent==='adoptReference' && ref.demand?.price?{demand:ref.demand}:{}),
+      quoteIds:intent==='adoptCustom'||ref?.demand?.price?[]:ref.selected.slice()});
     p.prices=[price];
   }
   g.trial=trial;g.updatedAt=stamp();

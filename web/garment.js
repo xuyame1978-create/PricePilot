@@ -1,6 +1,7 @@
 'use strict';
 const Garment = (() => {
   const model = typeof module === 'object' && module.exports ? require('./model') : PP;
+  const learning = typeof module === 'object' && module.exports ? require('./demand') : Demand;
   const category = /(?:羽绒服|羽绒马甲|棉服|冲锋衣|风衣|大衣|卫衣|衬衫|针织衫|毛衣|夹克|外套|连衣裙|半身裙|短裙|长裙|牛仔裤|休闲裤|运动裤|长裤|短裤|[Tt]恤|防晒衣|棒球服|运动衫|连帽衫|马甲|羊绒衫|羊毛衫|开衫|皮衣|上衣|西装|背心|衣服|套装)/;
   const norm = s => String(s || '').normalize('NFKC').trim();
   const yuan = cents => cents == null ? null : cents / 100;
@@ -50,10 +51,12 @@ const Garment = (() => {
     const g=p.garment, t=trialTerms(g), market=reference(p);
     if(!t)return market;
     const target=market?Math.max(market.market,t.floor):Math.ceil(t.variable*10000/(10000-(g.feeBps??0)-2000));
-    if(!Number.isSafeInteger(target) || target<=0 || target>100000000)return market;
     const options=model.pricingOptions(g.description).prices;
+    const demand=learning.evaluate(p,{cost:t.variable,fee:g.feeBps??0,candidates:options});
+    if(demand.price)return {...(market||{market:null,selected:[],compared:[]}),price:demand.price,target,basis:'本店可比时段贡献',demand};
+    if(!Number.isSafeInteger(target) || target<=0 || target>100000000)return market;
     const price=options.find(n=>n>=target && scenario(g,n).contribution>0)??target;
-    return {...(market||{market:null,selected:[],compared:[]}),price,target,
+    return {...(market||{market:null,selected:[],compared:[]}),price,target,demand,
       basis:options.includes(price)?'候选价低档试卖':market?'同行参照':'已知成本试算'};
   }
   function identity(p) {
@@ -119,6 +122,7 @@ const Garment = (() => {
       catch(err){competition={model:engine.version,assumptions:g.competition,requires_review:err.message};}
     }
     return { schema_version:1, exported_at:exportedAt, currency:'CNY', unit:'件', competition_scenario:competition,
+      demand_learning:offer?.demand?{money_unit:'fen',...offer.demand}:null,
       Product:{id:p.id, name:p.name, intake:g.description, purchase_quantity:g.quantity, brand:g.brand, style_code:g.style,
         store_sku:g.sku, supplier:g.supplier, specifications:g.spec, attributes:g.attributes, identity_source:g.proof,
         purchase_per_piece_yuan:yuan(g.purchase), stated_unit_variable_cost_yuan:yuan(g.statedTotal), other_variable_cost_per_piece_yuan:yuan(g.extra), fee_rate_pct:yuan(g.feeBps),
@@ -134,8 +138,9 @@ const Garment = (() => {
         adopted_history:p.plans.filter(plan=>plan.kind==='garment').map(plan=>({ adopted_at:plan.at,price_yuan:yuan(plan.price),
           purchase_per_piece_yuan:yuan(plan.purchase),other_variable_cost_per_piece_yuan:yuan(plan.extra),fee_rate_pct:yuan(plan.feeBps),
           break_even_yuan:yuan(plan.floor),assumed_units:plan.units,contribution_per_piece_yuan:yuan(plan.contribution),
-          basis:plan.basis,quote_ids:plan.quoteIds,quote_snapshot:plan.evidence }))},
+          basis:plan.basis,demand_learning:plan.demand?{money_unit:'fen',...plan.demand}:null,quote_ids:plan.quoteIds,quote_snapshot:plan.evidence }))},
       SalesObservation:p.records.filter(r=>!r.demo).map(r=>({id:r.id,product_id:p.id,date:r.date,store:r.store,source:r.source,
+        trial_period:r.period?{group:r.period.label,availability:r.period.availability||'unknown',listed_price_yuan:yuan(r.period.trialPrice),wasted_units:r.period.wasted}:null,
         units_sold:r.units,net_revenue_yuan:yuan(r.net),discount_total_yuan:yuan(r.discount),refund_total_yuan:yuan(r.refund),
         variable_cost_total_yuan:yuan(r.cost),fee_included_yuan:yuan(r.fee),recorded_fee_rate_pct:yuan(r.feeBps), actual_unit_price_yuan:yuan(r.price),
         net_average_per_piece_yuan:r.units ? yuan(Math.round(r.net/r.units)) : null, contribution_yuan:r.cost==null ? null : yuan(r.net-r.cost)})) };

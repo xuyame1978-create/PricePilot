@@ -9,7 +9,7 @@ function rememberConversation(){
 function decisionText(d,f){
   if(!d?.price)return '尚缺报价和成本。';
   return `${f.product} ${f.serving||''}试卖 ${compact(d.price)} 元/${d.unit}。${d.basis}。`+
-    (d.reference?`参照 ${d.reference.source}，${d.reference.context}。`:'')+
+    (d.demand?.price?'按本店实收、销量和报损比较等长时段。':d.reference?`参照 ${d.reference.source}，${d.reference.context}。`:'')+
     (d.cost==null?'本店成本待补。':`已知每${d.unit}变动成本 ${compact(d.cost)} 元，手续费率${f.fee===''?'暂按':'为'} ${compact(d.fee)}%，已知成本保本线 ${compact(d.floor)} 元，每${d.unit}贡献 ${compact(d.contribution)} 元。固定成本另计。`)+
     (d.assumed?'暂按目标贡献率 20% 试算。':'')+
     (d.testContribution!=null?'试算卖 '+compact(d.test)+' 元，每份'+(d.testContribution<0?'亏 ':'贡献 ')+compact(Math.abs(d.testContribution))+' 元。':'');
@@ -85,6 +85,7 @@ function decisionCard(result){
     <p>${f.fee===''?'手续费暂按 0%':`手续费率 ${compact(d.fee)}%`}。${d.assumed?(d.packAnchor!=null?'筛选候选价时暂按 20% 目标贡献率，可在下方修改。':'行情缺失或参照价未超过保本价，暂按 20% 目标贡献率试算，可在下方修改。'):f.margin!==''?'店主目标贡献率 '+compact(d.margin)+'%。':''}</p>`:'<p>成本待补，暂不能判断每份赚多少。</p>'}
     ${d.test!=null?`<p>试算售价 ${compact(d.test)} 元，${d.testContribution==null?'单份贡献待补成本':d.testContribution<0?'每份亏 '+compact(-d.testContribution)+' 元':'单份贡献 '+compact(d.testContribution)+' 元'}。</p>`:''}
     ${optionAnalysis(d,f)}
+    ${demandPanel(d.demand,d.unit,d.demandBase?.price??d.price,d.fee,d.cost,d.options?.map(o=>o.price))}
     ${result.warning?`<p>${esc(result.warning)} ${/连接海纳|海纳尚未连接|密钥|权限/.test(result.warning)?'<a href="#price-api">打开比价接口</a>':''}</p>`:''}
     <details><summary>查看定价依据</summary>
     ${d.attempts?.length?`<h3>本次查价</h3>${d.attempts.map(a=>'<p>'+esc(a.query)+' · '+(a.error?'查询未完成':'返回 '+esc(a.total)+' 条')+'</p>').join('')}`:''}
@@ -93,7 +94,7 @@ function decisionCard(result){
     ${d.evidence.map(q=>`<p>${sourceHTML(q)} · ${esc(q.context)}${q.published?' · 发布于 '+esc(q.published):''} · 查询于 ${esc(new Date(q.observedAt).toLocaleDateString('zh-CN'))}</p>`).join('')}
     ${otherQuoteEvidence(d.otherOffers)}
     ${conditionalEvidence(d.conditionalOffers)}
-    ${d.cost!=null?`<p>成本目标价 = 单份变动成本 ÷（1 − 手续费率 − 目标贡献率），向上取整到分。${d.target!=null?'本次成本目标价 '+compact(d.target)+' 元。':''}${d.packAnchor!=null?'普通同数量报价用于在满足目标的候选价中选档。':'有行情时取参照价与成本目标价中较高的一项。'}固定成本另计。</p>`:''}
+    ${d.cost!=null?`<p>成本目标价 = 单份变动成本 ÷（1 − 手续费率 − 目标贡献率），向上取整到分。${d.target!=null?'本次成本目标价 '+compact(d.target)+' 元。':''}${d.demand?.price?'本次由本店销量和时段贡献选价，成本目标价仅供对照。':d.packAnchor!=null?'普通同数量报价用于在满足目标的候选价中选档。':'有行情时取参照价与成本目标价中较高的一项。'}固定成本另计。</p>`:''}
     </details>
     ${d.price?`<div class="hero-actions"><button type="button" class="primary" data-act="advisor-adopt" ${conversation.saved||advisorBusy?'disabled':''}>${conversation.saved?'已存入商品账本':'采用这个试卖价'}</button>${boardButton(conversation.saved && conversation.sourceId?'product-'+conversation.sourceId:'chat')}</div>`:''}</section>`;
 }
@@ -150,11 +151,11 @@ async function askAdvisor(message,facts,sourceId,freshTrial=false){
   const text=message||('给'+facts.product+' '+(facts.serving||'')+'核算试卖价'+(facts.cost?'，每份成本 '+facts.cost+' 元':''));
   conversation.messages.push({role:'user',text});repaintAdvisor();
   try{
-    const r=await aiCall('advisor',{message:text,direct,facts:facts||conversation.facts,history,previous:previous?decisionText(previous.decision,previous.facts):''});
+    const r=await aiCall('advisor',{message:text,direct,facts:facts||conversation.facts,productId:sourceId??conversation.sourceId,history,previous:previous?decisionText(previous.decision,previous.facts):''});
     if(r.decision){
       const changed=r.facts.product!==conversation.facts.product || freshTrial && r.facts.serving!==conversation.facts.serving;
       if(!changed && r.facts.serving===previous?.facts.serving)r.competition=previous?.competition;
-      conversation.sourceId=sourceId??(changed?null:conversation.sourceId);
+      conversation.sourceId=r.productId??sourceId??(changed?null:conversation.sourceId);
       conversation.facts=r.facts;conversation.result=r;conversation.saved=false;
     }
     if(!r.decision && r.facts)conversation.facts=r.facts;
@@ -174,14 +175,25 @@ function resumePricing(p){
   if(snapshot && snapshot.decision.cost!==p.cost)delete conversation.facts.costParts;
   conversation.messages.push({role:'assistant',text:snapshot?decisionText(snapshot.decision,snapshot.facts):
     '我们可以继续核算 '+conversation.facts.product+'。'+(p?.cost==null?'每份变动成本合计多少元？':'已带入账本成本 '+compact(p.cost)+' 元。')});
-  if(snapshot && snapshot.decision.cost===p.cost){conversation.result={...snapshot};conversation.saved=true;}
+  if(snapshot){conversation.result=Demand.apply(snapshot,p,p.cost);conversation.facts=conversation.result.facts;conversation.saved=conversation.result.decision.price===p.report.price && snapshot.decision.cost===p.cost;}
   advisorError='';chatDraft='';trialDraft=null;rememberConversation();go('home');
 }
 async function adoptAdvisor(el){
   const r=conversation.result;if(!r?.decision.price||advisorBusy||conversation.saved||el.disabled)return;
   el.disabled=true;
-  const d=r.decision,q=d.reference,f=r.facts,name=PP.productSpec(f.product,f.serving,f.hainaTrial).query;
-  const ref={product:name,price:d.price,unit:d.unit,method:d.basis,quote:q?.context||decisionText(d,f),source:q?.source||(d.retail?.demo?'题设演示报价与成本':d.packAnchor!=null?'店主提供的同数量报价与成本':'本店成本试算'),
+  const d=r.decision,q=d.demand?.price?null:d.reference,f=r.facts,name=PP.productSpec(f.product,f.serving,f.hainaTrial).query;
+  const garment=Demand.match(db.products,f,conversation.sourceId);
+  if(garment?.garment){
+    db.current=garment.id;
+    const terms=Garment.trialTerms(garment.garment);
+    if(terms?.variable!==d.cost || (garment.garment.feeBps??0)!==d.fee){
+      go('garment-profile');notify('请先核对档案成本和手续费，再采用本次售价');return;
+    }
+    const ref=Garment.trialOffer(garment);
+    await submitTrial(garment,{price:cash(d.price),units:'',referenceUnits:''},ref?.price===d.price?'adoptReference':'adoptCustom');
+    conversation.sourceId=garment.id;conversation.saved=true;rememberConversation();go('garment-prices');return;
+  }
+  const ref={product:name,price:d.price,unit:d.unit,method:d.basis,quote:q?.context||decisionText(d,f),source:d.demand?.price?'本店可比试卖时段':q?.source||(d.retail?.demo?'题设演示报价与成本':d.packAnchor!=null?'店主提供的同数量报价与成本':'本店成本试算'),
     url:q?.url||'',date:q?.observedAt||stamp(),area:q?.area||'',advisor:{facts:f,decision:d,competition:r.competition}};
   const product=db.products.find(p=>p.id===conversation.sourceId && !p.garment && (p.name===name||p.name===f.product));
   const saved=await saveReportPlan(name,d.price,d.cost,ref,product);
