@@ -10,9 +10,11 @@ const base = `http://127.0.0.1:${port}`;
 const directory = process.env.PRICEPILOT_DATA_DIR || path.join(__dirname, 'private', 'workbench');
 const stateFile = path.join(directory, 'workspace.json');
 const modelService = require('./ai')(directory);
+const comparison = require('./comparison-store')(directory);
 const routes = {
   '/': 'web/index.html',
   '/app.js': 'web/app.js',
+  '/store-ui.js': 'web/store-ui.js',
   '/advisor-ui.js':'web/advisor-ui.js',
   '/ai-ui.js': 'web/ai-ui.js',
   '/report-ui.js': 'web/report-ui.js',
@@ -66,13 +68,14 @@ const server = http.createServer(async (req, res) => {
       return send(200,fs.readFileSync(file),mime[image[2]]);
     }
     const confirmPhoto=req.url==='/api/photo-commit';
-    if (req.url.startsWith('/api/ai/') || confirmPhoto) {
+    const compareApi = req.url.startsWith('/api/comparison/');
+    if (req.url.startsWith('/api/ai/') || confirmPhoto || compareApi) {
       if (
         req.method !== 'POST' ||
         ![base, `http://localhost:${port}`].includes(req.headers.origin) ||
         req.headers['content-type'] !== 'application/json'
       )
-        return send(403, { error: '请从本机工作台使用模型服务。' });
+        return send(403, { error: '请从本机工作台发起请求。' });
       const chunks = [];
       let size = 0;
       for await (const chunk of req) {
@@ -84,6 +87,7 @@ const server = http.createServer(async (req, res) => {
       try {
         const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
         if (confirmPhoto) return send(200,photoCommit(directory,input,readState(),writeState));
+        if (compareApi) return send(200,await comparison(req.url.slice('/api/comparison/'.length),input));
         return send(200, await modelService(req.url.slice('/api/ai/'.length), input));
       } catch (err) {
         return send(400, { error: err.message });

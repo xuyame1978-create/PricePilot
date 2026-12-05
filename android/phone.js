@@ -17,12 +17,18 @@ const service = createService({
   fallbackKey: () => '',
   secretAction: nativeCall,
 });
+const comparison = require('./comparison-service')({
+  read: () => nativeCall('readComparison'), write: settings => nativeCall('writeComparison', settings),
+  protect: key => nativeCall('protect', {key}), request: params => nativeCall('comparisonRequest', params),
+});
 window.pricePilotRequest = async (route, options = {}) => {
   try {
     const input = options.body ? JSON.parse(options.body) : {};
     let value;
     if (route === '/api/workspace') {
       value = await nativeCall(options.method === 'PUT' ? 'saveWorkspace' : 'readWorkspace', input);
+    } else if (route.startsWith('/api/comparison/')) {
+      value = await comparison(route.slice('/api/comparison/'.length),input);
     } else if (route.startsWith('/api/ai/')) {
       value = await service(route.slice('/api/ai/'.length), input);
     } else throw Error('手机工作台没有这个入口。');

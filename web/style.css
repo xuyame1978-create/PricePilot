@@ -16,6 +16,39 @@
   line-height: 1.55;
   font-variant-numeric: tabular-nums;
 }
+.store-page {max-width:1180px;margin:auto}
+.store-head,.store-links,.store-filters {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.store-head {justify-content:space-between;margin:8px 0 24px}
+.store-head h1 {font-size:clamp(2rem,3.7vw,3.35rem);line-height:1.22;letter-spacing:-.04em}
+.store-head p,.store-empty p,.api-mapping p {margin:8px 0;color:var(--muted)}
+.store-filters {margin-bottom:18px;gap:18px}
+.store-filters label {font-size:.92rem;color:var(--muted)}
+.store-filters select {margin-left:6px}
+.store-metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:22px}
+.store-metric,.store-sheet {border:1px solid var(--line);background:white;border-radius:var(--radius)}
+.store-metric {display:grid;align-content:start;gap:7px;padding:clamp(14px,2vw,26px)}
+.store-metric strong {font-size:clamp(1.45rem,2.6vw,2.6rem);line-height:1.25;overflow-wrap:anywhere;letter-spacing:-.04em}
+.store-metric small {color:var(--muted)}
+.store-metric:first-child {background:var(--green);color:#fff;border-color:var(--green)}
+.store-metric:first-child small {color:#d4e7d7}
+.store-sheet {padding:clamp(18px,2.5vw,32px);margin:0 0 20px}
+.store-sheet h2 {font-size:1.4rem;margin:0 0 14px}
+.store-sheet .field[hidden] {display:none}
+.store-empty {padding:22px 0}
+.store-sheet.store-empty {padding:clamp(22px,3.5vw,40px)}
+.store-empty a {display:inline-block;margin-top:8px}
+.store-page .table-wrap td {overflow-wrap:anywhere}
+.api-page {max-width:840px}
+.api-grid {display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
+.api-mapping {margin:8px 0 20px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:13px 0}
+.api-mapping summary {color:var(--green);font-weight:600}
+@media(max-width:850px) { .store-metrics {grid-template-columns:1fr 1fr} }
+@media(max-width:600px) {
+  .api-grid {grid-template-columns:1fr}
+  .store-metric {padding:14px}
+  .store-head {align-items:flex-start}
+  .store-page .table-wrap table {min-width:570px}
+}
 * {
   box-sizing: border-box;
 }
@@ -1085,10 +1118,10 @@ form > .wide {
   .top nav {
     order: 2;
     width: 100%;
-    gap: 20px;
+    gap: clamp(0px,2vw,16px);
   }
   .top nav a {
-    padding: 7px 8px 10px;
+    padding: 7px 4px 10px;
   }
   main {
     padding: 20px 16px 32px;

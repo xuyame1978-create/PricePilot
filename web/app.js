@@ -245,13 +245,18 @@ function details(p, recordId) {
 function render(dest) {
   if (typeof stopPhotoCamera === 'function') stopPhotoCamera();
   const p = current();
-  page = dest || location.hash.slice(1) || 'home';
-  const pages = [...garmentPages, 'home', 'products', 'compare', 'review', 'report'];
-  if (!pages.includes(page)) page = 'home';
-  const nav = garmentPages.includes(page) ? 'home' : { report: 'home', compare: 'products' }[page] || page;
-  document.querySelectorAll('nav a').forEach((a) => a.toggleAttribute('aria-current', a.hash === '#' + nav));
+  page = dest || location.hash.slice(1) || 'overview';
+  const pages = [...garmentPages, 'overview','price-compare','price-api','home', 'products', 'compare', 'review', 'report'];
+  if (!pages.includes(page)) page = 'overview';
+  const nav = garmentPages.includes(page) ? 'home' : { report: 'home', compare: 'products', 'price-api': 'price-compare' }[page] || page;
+  document.querySelectorAll('nav a').forEach(a => {
+    if (a.hash === '#' + nav) a.setAttribute('aria-current','page');
+    else a.removeAttribute('aria-current');
+  });
   if (modal.open) modal.close();
   main.innerHTML = garmentPages.includes(page) ? garmentPage(page,p) :
+    page === 'overview' ? storeOverview() :
+    ['price-compare','price-api'].includes(page) ? '<p role="status">正在读取比价接口设置…</p>' :
     page === 'home'
       ? articleInput()
       : page === 'report'
@@ -264,6 +269,7 @@ function render(dest) {
               ? compare(p)
               : review(p);
   main.className = 'page-' + page;
+  if (page === 'price-compare' || page === 'price-api') loadComparisonPage(page);
   if(page==='home')checkAdvisorModel();
   if(page === 'garment-quotes' && pendingGarmentSearch && p?.id === pendingGarmentSearch) {
     pendingGarmentSearch=null;
@@ -280,6 +286,12 @@ async function act(action, el) {
   if (action.startsWith('garment-')) return garmentAction(action,p,el);
   if (action === 'evidence') PP.quantity($('#qty').value);
   switch (action) {
+    case 'overview-records':
+      db.current = el.dataset.id;
+      storeFilter = overviewStore;
+      await persist();
+      go('review');
+      break;
     case 'advisor-resume': resumePricing(p);break;
     case 'advisor-from-report': resumePricing(null);break;
     case 'advisor-adopt': await adoptAdvisor(el);break;
@@ -464,6 +476,12 @@ document.addEventListener('change', async (e) => {
       return;
     }
     if (modal.open) return;
+    if (e.target.id === 'overview-store' || e.target.id === 'overview-period') {
+      overviewStore = $('#overview-store').value;
+      overviewPeriod = $('#overview-period').value;
+      render('overview');
+    }
+    if (e.target.name === 'auth' && e.target.form?.id === 'price-api-form') updateAuthFields(e.target.form);
     if (e.target.name === 'base') {
       const trial = current().legacyTrial || current();
       trial.base = Number(e.target.value);
@@ -487,6 +505,8 @@ document.addEventListener('submit', async (e) => {
   try {
     const v = Object.fromEntries(new FormData(form)),
       p = current();
+    if (form.id === 'price-api-form') { await saveComparison(form, v, e.submitter?.value === 'test');return; }
+    if (form.id === 'compare-search') { await runComparison(v.first,v.second);return; }
     if(form.id==='advisor-chat'){await askAdvisor(v.message);return;}
     if(form.id==='advisor-direct'){await askAdvisor('',v);return;}
     if (form.id==='garment-intake') { if (!v.description.trim()) throw Error('请先描述进货。');startGarment(v.description);return; }

@@ -56,6 +56,11 @@ public final class PhoneBridge {
             case "saveWorkspace": return save(input);
             case "readModel": return read("model.json", new JSONObject().put("provider", "").put("model", ""));
             case "writeModel": write("model.json", input); return true;
+            case "readComparison": return read("comparison-api.json", new JSONObject());
+            case "writeComparison": write("comparison-api.json", input); return true;
+            case "comparisonRequest":
+                try { return network(action, input); }
+                catch (IOException e) { throw new IOException("无法读取比价接口，请核对网络、接口地址与响应大小。"); }
             case "protect": return protect(input.getString("key"));
             case "unprotect": return unprotect(input.getString("secret"));
             case "search": case "openai": case "ollama":
@@ -115,8 +120,20 @@ public final class PhoneBridge {
     }
     private JSONObject network(String action, JSONObject input) throws Exception {
         boolean search = "search".equals(action);
+        boolean comparing = "comparisonRequest".equals(action);
+        String comparisonKey = "";
         String url;
         if (search) url = "https://mcp.exa.ai/mcp";
+        else if (comparing) {
+            url = input.getString("url");
+            URL target = new URL(url);
+            if (!"https".equals(target.getProtocol()) &&
+                !("http".equals(target.getProtocol()) && "127.0.0.1".equals(target.getHost())))
+                throw new IOException("请使用 HTTPS 或本机回环地址。");
+            if (!input.optString("secret").isEmpty()) comparisonKey = unprotect(input.getString("secret"));
+            if ("query".equals(input.optString("auth"))) url = android.net.Uri.parse(url).buildUpon()
+                .appendQueryParameter(input.getString("header"),comparisonKey).build().toString();
+        }
         else if ("openai".equals(action)) {
             String route = input.getString("route");
             if (!route.equals("models") && !route.equals("responses")) throw new IOException("模型接口有误。");
@@ -128,26 +145,30 @@ public final class PhoneBridge {
         }
         HttpURLConnection connection = (HttpURLConnection)new URL(url).openConnection();
         try {
-            JSONObject body = input.optJSONObject("body");
+            String body = input.isNull("body") ? null : input.get("body").toString();
             connection.setRequestMethod(body == null ? (search ? "DELETE" : "GET") : "POST");
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(15000);
-            connection.setReadTimeout(search ? 20000 : 100000);
+            connection.setReadTimeout(search || comparing ? 20000 : 100000);
             connection.setRequestProperty("Accept", search ? "application/json, text/event-stream" : "application/json");
             if (search) {
                 if (!input.optString("session").isEmpty()) connection.setRequestProperty("Mcp-Session-Id", input.getString("session"));
                 if (!input.optString("version").isEmpty()) connection.setRequestProperty("MCP-Protocol-Version", input.getString("version"));
             } else if ("openai".equals(action)) connection.setRequestProperty("Authorization", "Bearer " + input.getString("key"));
+            else if (comparing && !comparisonKey.isEmpty() && !"query".equals(input.optString("auth"))) {
+                connection.setRequestProperty(input.getString("header"),
+                    ("bearer".equals(input.optString("auth")) ? "Bearer " : "") + comparisonKey);
+            }
             if (body != null) {
                 connection.setRequestProperty("Content-Type", "application/json");
                 connection.setDoOutput(true);
-                try (OutputStream out = connection.getOutputStream()) { out.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
+                try (OutputStream out = connection.getOutputStream()) { out.write(body.getBytes(StandardCharsets.UTF_8)); }
             }
             int status = connection.getResponseCode();
             try (InputStream stream = status >= 400 ? connection.getErrorStream() : connection.getInputStream()) {
                 ByteArrayOutputStream bytes = new ByteArrayOutputStream();
                 byte[] buf = new byte[8192];
-                int count, limit = (search ? 2 : 4) * 1024 * 1024;
+                int count, limit = (search || comparing ? 2 : 4) * 1024 * 1024;
                 while (stream != null && (count = stream.read(buf)) != -1) {
                     if (bytes.size() + count > limit) throw new IOException("响应过大。");
                     bytes.write(buf, 0, count);
