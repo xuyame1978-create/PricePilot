@@ -133,6 +133,7 @@ async function askAdvisor(message,facts,sourceId){
     const r=await aiCall('advisor',{message:text,direct,facts:facts||conversation.facts,history,previous:previous?decisionText(previous.decision,previous.facts):''});
     if(r.decision){
       const changed=r.facts.product!==conversation.facts.product;
+      if(!changed && r.facts.serving===previous?.facts.serving)r.competition=previous?.competition;
       conversation.sourceId=sourceId??(changed?null:conversation.sourceId);
       conversation.facts=r.facts;conversation.result=r;conversation.saved=false;
     }
@@ -160,7 +161,7 @@ async function adoptAdvisor(el){
   el.disabled=true;
   const d=r.decision,q=d.reference,f=r.facts,name=PP.productSpec(f.product,f.serving).query;
   const ref={product:name,price:d.price,unit:d.unit,method:d.basis,quote:q?.context||decisionText(d,f),source:q?.source||(d.retail?.demo?'题设演示报价与成本':d.packAnchor!=null?'店主提供的同数量报价与成本':'本店成本试算'),
-    url:q?.url||'',date:q?.observedAt||stamp(),area:q?.area||'',advisor:{facts:f,decision:d}};
+    url:q?.url||'',date:q?.observedAt||stamp(),area:q?.area||'',advisor:{facts:f,decision:d,competition:r.competition}};
   const product=db.products.find(p=>p.id===conversation.sourceId && !p.garment && (p.name===name||p.name===f.product));
   const saved=await saveReportPlan(name,d.price,d.cost,ref,product);
   conversation.sourceId=saved.id;

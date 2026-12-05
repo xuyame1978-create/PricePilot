@@ -115,7 +115,7 @@ function decide(facts,rows){
   }).sort((a,b)=>a.price-b.price);
   const pick=cohort[Math.floor((cohort.length-1)/2)];
   const cost=facts.cost===''?null:PP.money(facts.cost),fee=PP.money(facts.fee||'0');
-  const floor=cost==null?null:Math.ceil(cost*10000/(10000-fee));
+  const floor=cost==null?null:PP.breakEvenPrice(cost,fee);
   const assumed=cost!=null && facts.margin==='' && (!pick || pick.price<=floor);
   const margin=PP.money(facts.margin|| (assumed?'20':'0'));
   if(cost!=null && fee+margin>=10000)throw Error('手续费率与目标贡献率之和须小于 100%。');

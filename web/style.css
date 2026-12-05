@@ -1353,6 +1353,16 @@ form > .wide {
 .quote-row > div {justify-content:space-between}
 .quote-row p {margin:5px 0}
 .garment-basis {border-top:1px solid var(--line); padding-top:12px}
+.competition {margin:16px 0 24px}
+.competition .row {flex-wrap:wrap;gap:10px}
+.competition th,.competition td {white-space:nowrap;text-align:right;padding:8px}
+.competition th:first-child,.competition td:first-child {text-align:left}
+.competition details {margin-top:12px;overflow-wrap:anywhere}
+.competition-link {margin-top:12px}
+.competition-group {border:1px solid var(--line);border-radius:10px;padding:14px;margin:14px 0;min-width:0}
+.competition-group legend {font-weight:600;padding:0 6px}
+#competition-form .primary {margin-top:10px}
+#competition-form fieldset:only-child [data-act="competition-remove"] {display:none}
 @media(max-width:680px){
   .garment-entry{display:grid;gap:3px}
   .garment-fields,.garment-cards{grid-template-columns:1fr}

@@ -62,7 +62,7 @@ async function run(){
   // Revisit a dashboard with an older independent trial while a new quote arrives.
   const vm=require('vm'),fs=require('fs');
   const db={products:[],scenarioBoard:{name:'以前的试算'},activeBoard:'draft'};
-  const ui=vm.createContext({PP,db,conversation:{result:null},modal:{open:false},page:'scenarios',render(){},persist:async()=>{}});
+  const ui=vm.createContext({PP,HCMP:require('../web/hcmp'),db,conversation:{result:null},modal:{open:false},page:'scenarios',render(){},persist:async()=>{}});
   vm.runInContext(fs.readFileSync(require.resolve('../web/scenario-ui'),'utf8'),ui);
   await ui.syncAdvisorBoard(noOptions);
   assert.equal(db.activeBoard,'chat');assert.equal(db.scenarioBoard.name,'以前的试算');

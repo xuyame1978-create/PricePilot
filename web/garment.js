@@ -33,13 +33,13 @@ const Garment = (() => {
     if (variable==null || g.feeBps == null) return null;
     if (![g.purchase,g.extra,g.statedTotal,variable,g.feeBps].filter(n=>n!=null).every(n => Number.isSafeInteger(n) && n >= 0) || g.feeBps >= 10000)
       throw Error('请核对成本，并将费率填写为 0 至 99.99%。');
-    return { variable, floor: Math.ceil(variable * 10000 / (10000 - g.feeBps)) };
+    return { variable, floor: model.breakEvenPrice(variable, g.feeBps) };
   }
   function scenario(g, price, units = null) {
     const t = trialTerms(g);
     if (price == null || !t) return null;
     const fee = Math.round(price * (g.feeBps??0) / 10000);
-    const contribution = price - t.variable - fee;
+    const contribution = model.priceContribution(price,t.variable,g.feeBps??0);
     return { price, units, fee, contribution, feasible: price >= t.floor,
       total: units == null ? null : units * contribution };
   }
@@ -112,7 +112,13 @@ const Garment = (() => {
         contribution_per_piece_yuan:yuan(row?.contribution), meets_break_even:row?.feasible ?? null,
         hypothetical_total_contribution_yuan:yuan(row?.total) };
     }
-    return { schema_version:1, exported_at:exportedAt, currency:'CNY', unit:'件',
+    let competition;
+    if(g.competition){
+      const engine=typeof module==='object' && module.exports?require('./hcmp'):HCMP;
+      try {competition=engine.evaluate(engine.garmentBoard(p,Garment),g.competition);}
+      catch(err){competition={model:engine.version,assumptions:g.competition,requires_review:err.message};}
+    }
+    return { schema_version:1, exported_at:exportedAt, currency:'CNY', unit:'件', competition_scenario:competition,
       Product:{id:p.id, name:p.name, intake:g.description, purchase_quantity:g.quantity, brand:g.brand, style_code:g.style,
         store_sku:g.sku, supplier:g.supplier, specifications:g.spec, attributes:g.attributes, identity_source:g.proof,
         purchase_per_piece_yuan:yuan(g.purchase), stated_unit_variable_cost_yuan:yuan(g.statedTotal), other_variable_cost_per_piece_yuan:yuan(g.extra), fee_rate_pct:yuan(g.feeBps),

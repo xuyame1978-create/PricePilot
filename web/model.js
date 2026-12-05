@@ -24,6 +24,8 @@ const PP = (() => {
   }
   const cash = (cents) => (cents / 100).toFixed(2);
   const compact = (cents) => cash(cents).replace(/\.00$/, '');
+  const breakEvenPrice = (cost, feeBps) => Math.ceil(cost * 10000 / (10000 - feeBps));
+  const priceContribution = (price, cost, feeBps) => price - cost - Math.round(price * feeBps / 10000);
   const salesAssumptions = [{label:'保守',percent:30},{label:'中性',percent:60},{label:'乐观',percent:90}];
   function salesScenarios(stock, options) {
     return salesAssumptions.flatMap(({label,percent}) => {
@@ -372,7 +374,7 @@ const PP = (() => {
     });
     return [...result.values()];
   }
-  return { money, quantity, dateCheck, cash, compact, productSpec, gramsOf, measureUnits, measurement,
+  return { money, quantity, dateCheck, cash, compact, breakEvenPrice, priceContribution, productSpec, gramsOf, measureUnits, measurement,
     salesAssumptions, salesScenarios, ownerDescription, countPack, pieceCount, countDigits, readStock, readUnitCosts, costLabels, costSummary, pricingOptions, rateSize, referencePrice, productMatch, usableQuote, recommendQuote, trial, salesCsv };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = PP;

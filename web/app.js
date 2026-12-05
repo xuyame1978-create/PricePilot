@@ -284,6 +284,7 @@ function refreshResult(p) {
   main.querySelector('.error').textContent = '';
 }
 async function act(action, el) {
+  if(action.startsWith('competition-'))return competitionAction(action,el);
   if(action.startsWith('board-'))return boardAction(action,el);
   const p = current();
   if (action.startsWith('photo-')) return photoAction(action,el);
@@ -511,6 +512,7 @@ document.addEventListener('submit', async (e) => {
     const v = Object.fromEntries(new FormData(form)),
       p = current();
     if (form.id === 'scenario-form') { await saveBoardInput(v);return; }
+    if (form.id === 'competition-form') { await saveCompetition(form,v);return; }
     if (form.id === 'board-complete') {
       const latest=db.latestPricing.facts;
       const facts={...latest,brief:{...latest.brief}};

@@ -195,7 +195,8 @@ function garmentsPrices(p) {
     ${errLine}<div class="hero-actions"><button class="primary" name="intent" value="save">保存试算</button>
     ${ref?.price!=null?'<button class="secondary" name="intent" value="adoptReference">采用推荐试卖价</button>':''}
     <button class="secondary" name="intent" value="adoptCustom">采用自定价</button>
-    <button class="secondary" name="intent" value="export">导出 JSON</button></div></form></section>`;
+    <button class="secondary" name="intent" value="export">导出 JSON</button></div>
+    ${productBoard(p)?'<button class="secondary competition-link" name="intent" value="competition">比较竞争情景</button>':''}</form></section>`;
 }
 function readTrial(p,v) {
   const units=s=>s===''?null:PP.quantity(s);
@@ -230,6 +231,7 @@ async function submitTrial(p,v,intent) {
   g.trial=trial;g.updatedAt=stamp();
   if(productBoard(p))followBoard('product-'+p.id);
   await persist();
+  if(intent==='competition'){openBoard('product-'+p.id);return;}
   if(intent==='export'){
     const link=document.createElement('a');
     link.href='/api/garment-export?product='+encodeURIComponent(p.id)+'&revision='+revision;
