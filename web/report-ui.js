@@ -147,7 +147,7 @@ function reportReference(p) {
 function singlePricePage(p) {
   return `<div class="article-sheet"><h1>${esc(p.name)}</h1><div class="article-price"><span>已采用的试卖价</span><h2>${compact(p.report.price)} 元 / ${esc(p.report.unit)}</h2>
   ${p.cost == null ? '' : `<p>单件变动成本 ${fullPrice(p.cost)} · 单件贡献 ${fullPrice(p.report.price - p.cost - Math.round(p.report.price*(p.report.advisor?.decision.fee||0)/10000))}</p>`}</div>
-  <div class="hero-actions"><a class="primary link-btn" href="#review">记录实际成交</a>${window.pricePilotRequest?'':button('advisor-resume','和 AI 继续定价','secondary')}${button('article-cost', p.cost == null ? '补充成本' : '修改成本', 'secondary')}</div><details class="article-evidence"><summary>查看报价依据</summary>${reportReference(p)}</details></div>`;
+  <div class="hero-actions"><a class="primary link-btn" href="#review">记录实际成交</a>${productBoard(p)?boardButton('product-'+p.id):''}${window.pricePilotRequest?'':button('advisor-resume','和 AI 继续定价','secondary')}${button('article-cost', p.cost == null ? '补充成本' : '修改成本', 'secondary')}</div><details class="article-evidence"><summary>查看报价依据</summary>${reportReference(p)}</details></div>`;
 }
 async function useArticle(v) {
   const r = analysis.rows[analysis.recommendation?.index],

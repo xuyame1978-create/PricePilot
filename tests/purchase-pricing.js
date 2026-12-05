@@ -6,6 +6,10 @@ const brief=`给一款短款羽绒服定价。进货20件，拿货价270元/件�
 比较549、649、749元三个候选售价，模拟销量情景。`;
 const neverSearch=()=>{throw Error('Unexpected lookup');};
 async function run(){
+  const rounded=PP.salesScenarios(5,[{price:800,contribution:-216},{price:1500,contribution:470}]);
+  assert.deepEqual(rounded.map(s=>s.units),[2,2,3,3,5,5]);
+  assert.deepEqual(rounded[2],{label:'中性',price:800,units:3,revenue:2400,contribution:-648,remaining:2});
+  assert.equal(PP.salesScenarios(1,[{price:100,contribution:25}])[0].units,0);
   const blocked=async()=>JSON.stringify({action:'talk',reply:'需要成本合计',serving:'160克',cost:'270'});
   const r=await advise({message:brief},blocked,'test',neverSearch);
   assert.equal(r.facts.cost,'290.00');assert.equal(r.facts.serving,'');assert.equal(r.decision.price,54900);

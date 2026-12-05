@@ -21,7 +21,7 @@
     try {
       switch (data.command) {
         case 'navigate':
-          if (['overview','price-compare','home','products','review','price-api'].includes(data.value) && page !== data.value) go(data.value);
+          if (['overview','scenarios','price-compare','home','products','review','price-api'].includes(data.value) && page !== data.value) go(data.value);
           break;
         case 'settings':
           if (['settings','model-settings'].includes(data.value)) await act(data.value);

@@ -177,7 +177,7 @@ function garmentsPrices(p) {
   const g=p.garment,t=Garment.trialTerms(g),ref=Garment.trialOffer(p),trial=g.trial;
   return `<section class="garment-sheet">${garmentHeader(3,p)}
     ${photoArchive(p)}${photoCostLink(p)}
-    <div class="garment-toolbar"><a href="#garment-profile">修改商品档案</a><a href="#garment-quotes">核对同行报价（${g.quotes.length}）</a><a href="#review">试卖记录与收银导入</a></div>
+    <div class="garment-toolbar"><a href="#garment-profile">修改商品档案</a><a href="#garment-quotes">核对同行报价（${g.quotes.length}）</a><a href="#review">试卖记录与收银导入</a>${productBoard(p)?boardButton('product-'+p.id):''}</div>
     <div class="garment-floor"><div><span>已知成本的单件保本线</span><h2>${t?garmentMoney(t.floor):'进货价待补'}</h2></div>
     <div><p>（进货价 + 其他单件变动成本）÷（1 − 手续费率），向上取整到分。</p><small>${g.extra==null?'其他费用待补，暂按 0 元。':''}${g.feeBps==null?'手续费待补，暂按 0%。':''} 固定成本另计。</small></div></div>
     <form id="garment-trial"><div class="garment-cards"><section class="panel"><h2>推荐试卖方案</h2><h3>${ref?.price!=null?garmentMoney(ref.price)+' / 件':'待补推荐依据'}</h3>

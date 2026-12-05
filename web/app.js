@@ -246,7 +246,7 @@ function render(dest) {
   if (typeof stopPhotoCamera === 'function') stopPhotoCamera();
   const p = current();
   page = dest || location.hash.slice(1) || 'overview';
-  const pages = [...garmentPages, 'overview','price-compare','price-api','home', 'products', 'compare', 'review', 'report'];
+  const pages = [...garmentPages, 'overview','scenarios','price-compare','price-api','home', 'products', 'compare', 'review', 'report'];
   if (!pages.includes(page)) page = 'overview';
   const nav = garmentPages.includes(page) ? 'home' : { report: 'home', compare: 'products', 'price-api': 'price-compare' }[page] || page;
   document.querySelectorAll('nav a').forEach(a => {
@@ -257,6 +257,7 @@ function render(dest) {
   const overview = page === 'overview' ? storeOverviewData() : null;
   main.innerHTML = garmentPages.includes(page) ? garmentPage(page,p) :
     page === 'overview' ? storeOverview(overview) :
+    page === 'scenarios' ? scenarioPage() :
     ['price-compare','price-api'].includes(page) ? '<p role="status">正在读取比价接口设置…</p>' :
     page === 'home'
       ? articleInput()
@@ -283,6 +284,7 @@ function refreshResult(p) {
   main.querySelector('.error').textContent = '';
 }
 async function act(action, el) {
+  if(action.startsWith('board-'))return boardAction(action,el);
   const p = current();
   if (action.startsWith('photo-')) return photoAction(action,el);
   if (action.startsWith('garment-')) return garmentAction(action,p,el);
@@ -478,6 +480,7 @@ document.addEventListener('change', async (e) => {
       return;
     }
     if (modal.open) return;
+    if (e.target.id === 'board-source') openBoard(e.target.value);
     if (e.target.id === 'overview-store' || e.target.id === 'overview-period') {
       overviewStore = $('#overview-store').value;
       overviewPeriod = $('#overview-period').value;
@@ -507,6 +510,7 @@ document.addEventListener('submit', async (e) => {
   try {
     const v = Object.fromEntries(new FormData(form)),
       p = current();
+    if (form.id === 'scenario-form') { await saveBoardInput(v);return; }
     if (form.id === 'price-api-form') { await saveComparison(form, v, e.submitter?.value === 'test');return; }
     if (form.id === 'compare-search') { await runComparison(v.first,v.second);return; }
     if(form.id==='advisor-chat'){await askAdvisor(v.message);return;}

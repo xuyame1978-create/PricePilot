@@ -16,10 +16,7 @@ function applyOptions(decision,facts) {
   }
   decision.options=options;
   if (brief.simulate && brief.quantity) {
-    decision.scenarios=[['保守',0.3],['中性',0.6],['乐观',0.9]].flatMap(([label,share])=>{
-      const units=Math.round(brief.quantity*share);
-      return options.map(o=>({label,price:o.price,units,revenue:o.price*units,contribution:o.contribution*units,remaining:brief.quantity-units}));
-    });
+    decision.scenarios=PP.salesScenarios(brief.quantity,options);
   }
   return decision;
 }

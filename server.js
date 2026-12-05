@@ -15,6 +15,7 @@ const routes = {
   '/': 'web/index.html',
   '/app.js': 'web/app.js',
   '/store-ui.js': 'web/store-ui.js',
+  '/scenario-ui.js': 'web/scenario-ui.js',
   '/advisor-ui.js':'web/advisor-ui.js',
   '/ai-ui.js': 'web/ai-ui.js',
   '/report-ui.js': 'web/report-ui.js',

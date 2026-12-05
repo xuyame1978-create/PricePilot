@@ -24,6 +24,14 @@ const PP = (() => {
   }
   const cash = (cents) => (cents / 100).toFixed(2);
   const compact = (cents) => cash(cents).replace(/\.00$/, '');
+  const salesAssumptions = [{label:'保守',percent:30},{label:'中性',percent:60},{label:'乐观',percent:90}];
+  function salesScenarios(stock, options) {
+    return salesAssumptions.flatMap(({label,percent}) => {
+      const units=Math.round(stock*percent/100);
+      return options.map(({price,contribution})=>({label,price,units,revenue:price*units,
+        contribution:contribution*units,remaining:stock-units}));
+    });
+  }
   const costLabels = {purchase:'进货价', logistics:'包装运输', packaging:'包装', transport:'运输', extra:'其他变动成本', total:'单件变动成本合计'};
   function readUnitCosts(value) {
     const text = String(value || '').normalize('NFKC').replace(/\\/g,'');
@@ -296,6 +304,6 @@ const PP = (() => {
     return [...result.values()];
   }
   return { money, quantity, dateCheck, cash, compact, productSpec, gramsOf, measureUnits, measurement,
-    readUnitCosts, costSummary, pricingOptions, rateSize, referencePrice, productMatch, usableQuote, recommendQuote, trial, salesCsv };
+    salesAssumptions, salesScenarios, readUnitCosts, costSummary, pricingOptions, rateSize, referencePrice, productMatch, usableQuote, recommendQuote, trial, salesCsv };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = PP;

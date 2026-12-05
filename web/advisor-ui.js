@@ -26,11 +26,10 @@ function optionAnalysis(d,f){
     const compare=Number.isFinite(diff)?(diff===0?'与本款充绒量相同。':`比本款${diff>0?'多':'少'} ${Math.abs(diff)} 克。`):'';
     return `<li>${esc(r.excerpt)}。${esc(compare)}</li>`;
   }).join('');
-  const simulation=d.scenarios?.map(s=>`<tr><td>${esc(s.label)}</td><td>${compact(s.price)}</td><td>${s.units}</td><td>${compact(s.revenue)}</td><td>${compact(s.contribution)}</td><td>${s.remaining}</td></tr>`).join('');
   return parts+`<h3>候选售价</h3><div class="table-wrap"><table><thead><tr><th>单件售价</th><th>单件销售贡献</th></tr></thead><tbody>${rows}</tbody></table></div>
     ${peers?`<details><summary>店主观察到的相似款报价</summary><p>${esc([f.brief.style,f.brief.attributes].filter(Boolean).join(' · '))}</p><ul>${peers}</ul><p>尚未独立核实各店成交价、优惠和销量。充绒量相同仍需核对尺码、蓬松度、做工和品牌。</p></details>`:''}
     ${f.brief.segments?`<details><summary>顾客支付意愿与调价观察</summary><p>以下是试卖假设。价格敏感型更在意同类商品的实际到手价；品质偏好型可能为可核对的用料和做工多付；体验偏好型更看重试穿、版型与售后。各类顾客愿意多付多少仍待实测。</p><p>记录相近时段的客流、试穿、成交、退货与剩余尺码。如果竞品降价、换季库存积压，复核低价档；若顾客认可穿着体验且高价档总贡献更高，再考虑提价。</p></details>`:''}
-    ${simulation?`<details><summary>查看三种销量情景</summary><p>库存 ${f.brief.quantity} 件。三个情景分别取库存的 30%、60%、90%，四舍五入到整件。各档使用相同销量便于对照，实际需求须用试卖验证。金额单位为元。</p><div class="table-wrap"><table><thead><tr><th>假设</th><th>售价</th><th>件数</th><th>销售额</th><th>销售贡献</th><th>剩余</th></tr></thead><tbody>${simulation}</tbody></table></div></details>`:''}`;
+    ${f.brief.quantity?boardButton('chat'):''}`;
 }
 function decisionCard(result){
   if(!result)return '';

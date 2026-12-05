@@ -1,0 +1,112 @@
+'use strict';
+let boardSource='', boardBand='中性';
+const boardNumber=new Intl.NumberFormat('zh-CN',{maximumFractionDigits:2});
+const boardMoney=cents=>'¥'+boardNumber.format(cents/100);
+
+function advisorBoard(snapshot,name,cost) {
+  const brief=snapshot?.facts?.brief;
+  if(!brief || !brief.prices?.length || !brief.quantity || cost==null)return null;
+  return {name,stock:brief.quantity,cost,prices:brief.prices,
+    feeBps:snapshot.facts.fee==='' || snapshot.facts.fee==null ? null : snapshot.decision.fee};
+}
+function productBoard(p) {
+  if(!p.garment)return advisorBoard(p.report?.advisor,p.name,p.cost);
+  const g=p.garment,t=Garment.trialTerms(g);
+  if(!t || !g.quantity)return null;
+  const prices=PP.pricingOptions(g.description).prices;
+  if(!prices.length)return null;
+  return {name:p.name,stock:g.quantity,cost:t.variable,prices,feeBps:g.feeBps??null};
+}
+function boardSources() {
+  const sources=[];
+  if(db.scenarioBoard)sources.push({key:'draft',type:'独立试算',data:db.scenarioBoard});
+  const r=conversation.result;
+  const chat=advisorBoard(r,r?.facts.product,r?.decision.cost);
+  if(chat)sources.push({key:'chat',type:'当前对话',data:chat});
+  for(const p of db.products){
+    const data=productBoard(p);
+    if(data)sources.push({key:'product-'+p.id,type:'商品账本',data});
+  }
+  return sources;
+}
+function openBoard(key) {
+  boardSource=key;
+  boardBand='中性';
+  go('scenarios');
+}
+function boardRows(data) {
+  const options=data.prices.map(price=>({price,contribution:price-data.cost-Math.round(price*(data.feeBps??0)/10000)}));
+  return PP.salesScenarios(data.stock,options);
+}
+function boardButton(source) {
+  return `<button type="button" class="secondary" data-act="board-open" data-source="${esc(source)}">查看销量情景看板</button>`;
+}
+function boardForm(data) {
+  return `<form id="scenario-form">
+    ${field('商品名称','name',data?.name||'')}
+    <div class="api-grid">${amountField('试算库存（件）','stock',data?.stock??'',{min:1,max:100000,step:1})}
+    ${amountField('已知单件变动成本（元）','cost',data?cash(data.cost):'')}</div>
+    ${field('候选售价（元，用顿号或空格分隔）','prices',data?data.prices.map(compact).join('、'):'')}
+    ${amountField('成交手续费率（%，未知可留空）','fee',data?.feeBps==null?'':compact(data.feeBps),{optional:true,max:99.99})}
+    <p class="footnote">保存为本机独立试算，只更新看板参数。</p>${errLine}
+    <button class="primary">更新看板</button></form>`;
+}
+async function saveBoardInput(v) {
+  const name=v.name.trim();
+  if(!name)throw Error('请填写商品名称。');
+  const prices=[...new Set(v.prices.normalize('NFKC').trim().split(/[\s、,，;；]+/).map(x=>PP.money(x,'候选售价')))].sort((a,b)=>a-b);
+  if(prices.length>8 || prices.includes(0))throw Error('请填入 1 至 8 个大于零的候选售价。');
+  const data={name,stock:PP.quantity(v.stock,false),cost:PP.money(v.cost,'单件成本'),prices,
+    feeBps:v.fee.trim()===''?null:PP.money(v.fee,'手续费率',99.99)};
+  db.scenarioBoard=data;
+  await persist();
+  boardSource='draft';render('scenarios');
+}
+function boardChart(data,rows) {
+  const active=rows.filter(r=>r.label===boardBand);
+  const first=active[0];
+  // One scale across prices, metrics and demand scenarios; losses extend left of zero.
+  const min=Math.min(0,...rows.map(r=>r.contribution));
+  const max=Math.max(0,...rows.map(r=>r.revenue),...rows.map(r=>r.contribution));
+  const span=max-min||1;
+  const origin=-100*min/span;
+  function meter(value,key) {
+    const left=value<0?(value-min)*100/span:origin;
+    return `<div class="board-bar-line"><span class="board-track" aria-hidden="true" style="--zero:${origin}%"><i class="${value<0?'loss':key}" style="left:${left}%;width:${Math.abs(value)*100/span}%"></i></span><span class="sr">${key==='revenue'?'销售额':'销售贡献'}</span><b class="${value<0?'board-loss':''}">${boardMoney(value)}</b></div>`;
+  }
+  const chart=active.map(r=>`<div class="board-chart-row"><strong class="board-price">${boardMoney(r.price)}</strong><div class="board-bar-pair">${meter(r.revenue,'revenue')}${meter(r.contribution,'contribution')}</div></div>`).join('');
+  const percent=100*first.units/data.stock;
+  return `<div class="board-panels"><section class="board-box board-stock"><h2>库存去向</h2>
+    <div class="board-donut" style="--sold:${percent}%"><div><small>假设售出</small><strong>${boardNumber.format(first.units)}<em> 件</em></strong></div></div>
+    <dl><div><dt><i></i>假设售出</dt><dd>${boardNumber.format(first.units)} 件</dd></div><div><dt><i></i>剩余库存</dt><dd>${boardNumber.format(first.remaining)} 件</dd></div></dl></section>
+    <section class="board-box board-chart"><h2>各售价的销售额与贡献</h2>
+    <div class="board-legend"><span><i></i>销售额</span><span><i></i>销售贡献</span></div>
+    ${chart}<p class="footnote">销售贡献已扣单件变动成本和试算手续费，固定成本另计。</p></section></div>`;
+}
+function scenarioPage() {
+  const sources=boardSources();
+  const selected=sources.find(s=>s.key===boardSource)||sources[0];
+  const head='<h1>销量情景看板</h1>';
+  if(!selected)return `<section class="scenario-page">${head}<div class="board-box board-empty"><h2>建立一组销量试算</h2><p>填入库存、单件成本和候选售价，即可比较三种情景。</p>${button('board-edit','填写试算参数','primary')}</div></section>`;
+  boardSource=selected.key;
+  const d=selected.data, rows=boardRows(d);
+  const picker=sources.length>1?`<label class="board-picker">看板数据<select id="board-source">${sources.map(s=>`<option value="${esc(s.key)}" ${s.key===selected.key?'selected':''}>${esc(s.type)} · ${esc(s.data.name)}</option>`).join('')}</select></label>`:'';
+  return `<section class="scenario-page"><div class="board-heading"><div>${head}<p><strong>${esc(d.name)}</strong> · ${esc(selected.type)}</p></div>
+    <div class="board-controls">${picker}${button('board-edit','调整试算参数','secondary')}</div></div>
+    <div class="board-inputs"><span>试算库存 <b>${boardNumber.format(d.stock)} 件</b></span><span>单件成本 <b>${boardMoney(d.cost)}</b></span><span>手续费率 <b>${d.feeBps==null?'暂按 0':compact(d.feeBps)}%</b></span></div>
+    <div class="board-switch" role="group" aria-label="选择销量情景">${PP.salesAssumptions.map(({label,percent})=>`<button type="button" data-act="board-band" data-band="${label}" aria-pressed="${label===boardBand}"><span>${label}</span><small>${boardNumber.format(rows.find(r=>r.label===label).units)} 件 · ${percent}%</small></button>`).join('')}</div>
+    <div id="board-plot" aria-live="polite">${boardChart(d,rows)}</div>
+    <p class="board-assumption">销量按库存比例四舍五入到整件。同一情景的各售价使用相同销量，实际需求待试卖验证。</p>
+    <details class="board-details"><summary>全部情景明细（${rows.length} 组）</summary><div class="table-wrap"><table><thead><tr><th>情景</th><th>试卖价</th><th>假设销量</th><th>销售额</th><th>销售贡献</th><th>剩余库存</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.label}</td><td>${boardMoney(r.price)}</td><td>${r.units} 件</td><td>${boardMoney(r.revenue)}</td><td>${boardMoney(r.contribution)}</td><td>${r.remaining} 件</td></tr>`).join('')}</tbody></table></div></details>
+    </section>`;
+}
+function boardAction(action,el) {
+  if(action==='board-open'){openBoard(el.dataset.source);return;}
+  const data=boardSources().find(s=>s.key===boardSource)?.data;
+  if(action==='board-edit'){dialog('试算参数',boardForm(data));return;}
+  if(action==='board-band' && data && PP.salesAssumptions.some(s=>s.label===el.dataset.band)){
+    boardBand=el.dataset.band;
+    for(const b of main.querySelectorAll('[data-band]'))b.setAttribute('aria-pressed',String(b.dataset.band===boardBand));
+    $('#board-plot').innerHTML=boardChart(data,boardRows(data));
+  }
+}
