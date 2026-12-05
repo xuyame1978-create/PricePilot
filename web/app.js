@@ -300,7 +300,7 @@ async function act(action, el) {
     case 'advisor-resume': resumePricing(p);break;
     case 'advisor-from-report': resumePricing(null);break;
     case 'advisor-adopt': await adoptAdvisor(el);break;
-    case 'advisor-clear': if(!advisorBusy){conversation=newConversation();advisorError='';chatDraft='';db.resumeLatestPricing=false;rememberConversation();repaintAdvisor();await persist();}break;
+    case 'advisor-clear': if(!advisorBusy){conversation=newConversation();advisorError='';chatDraft='';trialDraft=null;db.resumeLatestPricing=false;rememberConversation();repaintAdvisor();await persist();}break;
     case 'reload':
       location.reload();
       break;
@@ -525,6 +525,7 @@ document.addEventListener('submit', async (e) => {
     if (form.id === 'haina-api-form') { await saveHainaForm(form,v,e.submitter?.value || 'test');return; }
     if (form.id === 'compare-search') { await runComparison(v.first,v.second,v.channel);return; }
     if(form.id==='advisor-chat'){await askAdvisor(v.message);return;}
+    if(form.id==='advisor-trial'){await askAdvisor('',v,null,true);return;}
     if(form.id==='advisor-direct'){await askAdvisor('',v);return;}
     if (form.id==='garment-intake') { if (!v.description.trim()) throw Error('请先描述进货。');startGarment(v.description);return; }
     if (form.id==='garment-profile-form') { await saveGarmentProfile(v);return; }

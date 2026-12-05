@@ -27,7 +27,7 @@ const HCMP = (() => {
   function advisorOffers(facts,decision) {
     if(decision.retail)return retailOffers(decision.retail);
     const peers=facts.brief?.peers || [];
-    const size=pricing.productSpec(facts.product || '',facts.serving).size;
+    const size=pricing.productSpec(facts.product || '',facts.serving,facts.hainaTrial).size;
     const offers=peers.length ? peers.map(q=>({id:'brief-'+q.label,label:q.label+' 款',price:q.price,detail:q.excerpt})) :
       (decision.evidence || []).map(q=>({id:'quote-'+(q.url || q.source),label:q.source || '公开报价',
         price:pricing.referencePrice(q,size?.amount),detail:q.context,needsReview:!!q.needsConfirmation}));

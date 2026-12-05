@@ -7,7 +7,7 @@ function advisorBoard(snapshot,name,cost) {
   if(!snapshot?.decision?.price)return null;
   const {facts,decision}=snapshot, brief=facts.brief;
   const prices=boardPrices([...(brief?.prices||[]),decision.price,decision.test]);
-  return {name,stock:brief?.quantity??null,cost,prices,unit:decision.retail?.pack.sale||brief?.saleUnit||'件',demo:!!decision.retail?.demo,days:decision.retail?.days||null,recommended:decision.price,test:decision.test??null,
+  return {name,stock:brief?.quantity??null,cost,prices,unit:decision.retail?.pack.sale||brief?.saleUnit||(facts.hainaTrial?decision.unit:'件'),demo:!!decision.retail?.demo,days:decision.retail?.days||null,recommended:decision.price,test:decision.test??null,
     offers:HCMP.advisorOffers(facts,decision),equivalence:decision.retail?.equivalence,
     feeBps:facts.fee==='' || facts.fee==null ? null : decision.fee};
 }

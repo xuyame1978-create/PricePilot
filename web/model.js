@@ -174,12 +174,14 @@ const PP = (() => {
   }
   const embeddedSize = new RegExp('[\\s,;(]*(?:(?:然后)?(?:单份重量|单份容量|净含量|净重|规格|重量|容量|体积)\\s*(?:为|是|:)?\\s*)?(\\d+(?:\\.\\d+)?)\\s*(' + measureUnits + ')\\s*(?:装|/(?:杯|瓶|罐|袋|份))?\\)?$', 'i');
   const explicitSize = new RegExp('^(\\d+(?:\\.\\d+)?)\\s*(' + measureUnits + ')?$', 'i');
-  function productSpec(value, serving = '') {
+  function productSpec(value, serving = '', descriptive = false) {
     const input = String(value || '').normalize('NFKC').trim();
     const match = embeddedSize.exec(input);
     const extra = String(serving).normalize('NFKC').trim();
-    const explicit = explicitSize.exec(extra);
-    const description=extra && !explicit && (countPack(extra) || /^(?:[一二两三四五六七八九十\d]+\s*[双件只片支条个瓶]装|(?:鞋码|尺码)?\s*\d+\s*(?:[-~—–至到]\s*\d+)?\s*码|[XSML]{1,4}码?|均码)$/i.test(extra))?extra:'';
+    const portion=descriptive && /^(?:每[杯瓶包袋盒罐份]\s*)?(\d+(?:\.\d+)?\s*(?:毫升|ml|升|l|公斤|千克|kg|克|g|斤))(?:\s*[/／一][杯瓶包袋盒罐份])?$/i.exec(extra);
+    const explicit = explicitSize.exec(portion ? portion[1] : extra);
+    if(descriptive && /^\d+(?:\.\d+)?$/.test(extra))throw Error('请在规格里写明单位，例如 3 双/盒、180 克白鸭绒或 700 毫升/杯。');
+    const description=extra && !explicit && (descriptive || countPack(extra) || /^(?:[一二两三四五六七八九十\d]+\s*[双件只片支条个瓶]装|(?:鞋码|尺码)?\s*\d+\s*(?:[-~—–至到]\s*\d+)?\s*码|[XSML]{1,4}码?|均码)$/i.test(extra))?extra:'';
     if (extra && !explicit && !description) throw Error('请填写销售规格，例如每盒3双、39—44码，或单份700毫升、500克。');
     const embedded = match ? measurement(match[1], match[2]) : null;
     const size = explicit ? measurement(explicit[1], explicit[2] || embedded?.unit || '克') : embedded;

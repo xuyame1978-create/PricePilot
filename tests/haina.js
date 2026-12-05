@@ -60,5 +60,38 @@ const {advise}=require('../advisor');
   await assert.rejects(service('haina',{query}),/业务码 101/);
   await service('save-haina',{remove:true});
   await assert.rejects(service('haina',{query}),/连接海纳/);
+  const trialService=require('../pricing-service');
+  const quote=(shop,title,price,extra={})=>({title,shop,price,currency:'CNY',source:'海纳商品检索',
+    link:'https://example.test/'+encodeURIComponent(shop+title),hainaPage:true,relation:'商品页面价',terms:'页面价',...extra});
+  const coats=[quote('甲','女士中长款羽绒服 白鸭绒 充绒量180克',599),
+    quote('甲','女士中长款羽绒服 白鸭绒 充绒量180克 L',799),quote('乙','中长款女士羽绒服 白鸭绒 充绒量180g',699),
+    quote('丙','中长款女士羽绒服 白鸭绒 充绒量180克',649),quote('丁','女士中长款羽绒服 XL 180 鹅绒充309克',1999),
+    quote('戊','女士中长款羽绒服 白鸭绒 XL 180',299),quote('己','女士中长款羽绒服 白鸭绒 充绒量120克',199)];
+  const socks=[quote('甲','商务中筒袜3双装',35.9),quote('乙','商务中筒袜5双装',12),quote('丙','商务中筒袜3双装',18,{hainaPage:false,terms:'新客券后'}),
+    quote('丁','儿童商务中筒袜3双装',9),quote('戊','运动训练中筒袜3双装',16),quote('己','日常中筒袜3双装',39.9)];
+  const callsToMarket=[];
+  const price=trialService({read:()=>({}),fallbackKey:()=>'',comparison:async(action,{query})=>{
+    assert.equal(action,'haina');callsToMarket.push(query);
+    const offers=query==='女士中长款羽绒服'?coats:query==='中筒袜3双装'?socks:[];
+    return {offers,total:offers.length,time:new Date().toISOString()};
+  }});
+  const calculate=facts=>price('advisor',{direct:true,facts:{...facts,hainaTrial:true}});
+  const coat=await calculate({product:'女式中长款羽绒服',serving:'每件，白鸭绒，充绒量180克',cost:'340'});
+  assert.deepEqual([coat.decision.count,coat.decision.price,coat.decision.contribution,coat.decision.unit],[3,64900,30900,'件']);
+  assert(!coat.decision.evidence.some(q=>q.context.includes('XL 180')));
+  assert.equal(coat.decision.attempts[0].total,0);assert.equal(coat.decision.attempts[1].total,7);
+  const packFacts={product:'三双装通勤棉袜',serving:'每盒3双，中筒，含棉78%',cost:'20.40'};
+  const pack=await calculate(packFacts);
+  assert.deepEqual([pack.decision.count,pack.decision.price,pack.decision.contribution,pack.decision.unit],[2,3590,1550,'盒']);
+  assert(!callsToMarket.some(s=>s.includes('340') || s.includes('20.40')));
+  assert(pack.decision.otherOffers.some(q=>q.context.includes('新客券后')));
+  const costly=await calculate({...packFacts,cost:'40'});
+  assert.equal(costly.decision.price,5000);assert.equal(costly.decision.floor,4000);
+  const empty=await calculate({product:'纸杯',serving:'50只装',cost:'8'});
+  assert.equal(empty.decision.price,1000);assert.equal(empty.decision.count,0);assert.match(empty.warning,/成本试算/);
+  const offline=trialService({read:()=>({}),fallbackKey:()=>'',comparison:async()=>{throw Error('请先连接海纳');}});
+  const limited=await offline('advisor',{direct:true,facts:{...packFacts,hainaTrial:true}});
+  assert.equal(limited.decision.price,2550);assert.match(limited.warning,/连接海纳/);
+  assert.equal(limited.decision.attempts.length,1);
   console.log('海纳双权限、密钥保护、试查失败回滚、同数量页面价、活动购买门槛和定价计算通过。');
 })().catch(e=>{console.error(e);process.exitCode=1;});

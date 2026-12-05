@@ -352,6 +352,9 @@ nav a[aria-current]:after {
   background: #fff; border: 1px solid var(--line); border-top: 4px solid #184c37; border-radius: 14px;
 }
 .advisor-panel h1 {margin:0;font-size:clamp(26px,3vw,38px)}
+#advisor-trial {margin:16px 0 24px;display:grid;gap:10px}
+#advisor-trial .field,#advisor-trial .footnote {margin:0}
+#advisor-trial button {justify-self:start}
 .advisor-panel textarea {width:100%;box-sizing:border-box;padding:12px;border:1px solid #b0bdb4;border-radius:8px;font:inherit;resize:vertical}
 .advisor-log {display:grid;gap:8px;max-height:320px;overflow-y:auto;margin:16px 0}
 .chat-turn {background:#f5f4ee;padding:8px 14px;border-radius:10px;max-width:90%;justify-self:start}

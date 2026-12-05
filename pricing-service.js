@@ -91,7 +91,8 @@ module.exports = function createService({ request, cloud, read, write, secretAct
     const ready = saved.model && (saved.provider === 'ollama' || (saved.provider === 'openai' && hasKey));
     if (action === 'advisor') {
       const reader=ready ? async (instructions,prompt)=>modelText(saved.provider,saved.model,prompt,saved.provider==='openai'?await getKey():'',instructions,true) : null;
-      return require('./advisor').advise(input,reader,input.direct?'本机定价计算':saved.model,search);
+      const trialSearch=(spec,facts)=>require('./haina-trial').searchTrial(spec,facts,comparison);
+      return require('./advisor').advise(input,reader,input.direct?'本机定价计算':saved.model,search,trialSearch);
     }
     if (action === 'garment-photo') {
       if (!ready) throw Error('请先在「模型接入」启用能识图的模型。');
