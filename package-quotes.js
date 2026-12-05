@@ -66,14 +66,28 @@ function productSection(body) {
   return body.split(/(?:^|\n)\s*(?:#{1,6}\s*)?(?:看了又看|猜你喜欢|相关推荐|推荐商品|相关商品|其他商品|其他款式|搭配推荐|用户评论|商品百科)/m)[0];
 }
 const unavailable=/已(?:经)?(?:过期|售罄|下架|停售|结束)|不再销售|库存[：:\s|]*0(?:\D|$)|(?:^|\n)\s*过期/;
+function paidShipping(main) {
+  return main.split('\n').map(s=>s.trim()).find(s=>{
+    if(s.length>350 || !/^(?:[|*-]\s*)?(?:运费|配送费|邮费)(?:\s*[:：|]|\s*另)/.test(s))return false;
+    return /另(?:计|收|付)|到付|不包邮|满.{1,12}包邮/.test(s) ||
+      [...s.matchAll(/\d+(?:\.\d+)?/g)].some(n=>Number(n[0])>0);
+  });
+}
 function titledItem(title,spec) {
   if (!textForMatch(title).includes(textForMatch(spec.name)) || !comparableItem(title,spec.name)) return false;
   return !['草莓','抹茶','柠檬','巧克力味','无糖','0糖','迷你','混合口味','多口味'].some(term=>title.includes(term) && !spec.name.includes(term));
 }
 // Keep deal terms as a separate piece of evidence, never as a single-pack retail rate.
-function packagePromotion(doc,spec) {
+function packageCondition(doc,spec) {
   const main=productSection(doc.body);
   if(!titledItem(doc.source,spec) || !isSingleSize(doc.source,spec.size) || /排行榜|合集|批发|多款可选/.test(doc.source))return null;
+  const shipping=paidShipping(main);
+  if(shipping){
+    const lines=main.split('\n').map(s=>s.trim());
+    const prices=lines.map(line=>({line,cents:sellingPrice(line,/淘宝|天猫|京东|人民币|CNY/i.test(main))})).filter(p=>p.cents);
+    if(prices.length && new Set(prices.map(p=>p.cents)).size===1)
+      return {source:doc.source,url:doc.url,published:doc.published,quote:prices[0].line+' · '+shipping,label:'运费或自提条件另计'};
+  }
   const line=main.split(/[\n。]/).map(s=>s.trim()).find(s=>s.length<=350 &&
     /(?:活动售价|活动价格|券前价|日常售价|单件售价)\s*[:：]?\s*[¥￥]?\d+(?:\.\d+)?\s*元/.test(s) &&
     /领券|优惠券|用券|满.{1,12}减|会员|下单.{0,5}[2-9]件/.test(s) && /(?:实付|到手|券后).{0,8}\d+(?:\.\d+)?\s*元/.test(s));
@@ -82,7 +96,7 @@ function packagePromotion(doc,spec) {
 }
 function packageQuotes(doc, spec) {
   const main = productSection(doc.body);
-  if(unavailable.test(doc.body) || /活动售价|券前价|满.{0,10}减.{0,10}券|需用券/.test(main) && !/在售价|本店售价|日常售价|零售价/.test(main))return [];
+  if(unavailable.test(doc.body) || paidShipping(main) || /活动售价|券前价|满.{0,10}减.{0,10}券|需用券/.test(main) && !/在售价|本店售价|日常售价|零售价/.test(main))return [];
   const lines = main.split(/[\n。；;]/).map(s => s.trim()).filter(s => s && s.length <= 600);
   const title = doc.source;
   const named = s => textForMatch(s).includes(textForMatch(spec.name));
@@ -119,4 +133,4 @@ function packageQuotes(doc, spec) {
   }
   return rows.map(r => ({ ...r, source: title, url: doc.url, published: doc.published }));
 }
-module.exports = { packageQuotes, packagePromotion, scopedRows };
+module.exports = { packageQuotes, packageCondition, scopedRows };

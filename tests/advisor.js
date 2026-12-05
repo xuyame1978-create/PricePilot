@@ -26,14 +26,14 @@ async function run(){
   const coupon={source:'促销页',url:'https://retail.example/deal',quote:'领券减5元',published:''};
   const correct=async query=>{
     assert.equal(query,'奥利奥原味夹心饼干 97克');
-    return {rows:[{product:query,kind:'piece',unit:'97克',cents:650,url:'https://retail.example/regular'}],promotions:[coupon]};
+    return {rows:[{product:query,kind:'piece',unit:'97克',cents:650,url:'https://retail.example/regular'}],conditionalOffers:[coupon]};
   };
   for(const read of [null,async()=>JSON.stringify({action:'price',product:'奥利奥原味夹心饼干',serving:'每包97克'})]){
     const biscuit=await advise({message},read,'test',correct);
     assert.deepEqual([biscuit.facts.serving,biscuit.decision.unit,biscuit.decision.cost,biscuit.decision.price,biscuit.decision.contribution],['97克','包',400,650,250]);
-    assert.deepEqual(biscuit.decision.promotions,[coupon]);
+    assert.deepEqual(biscuit.decision.conditionalOffers,[coupon]);
   }
-  const sizeOnly=await advise({facts:{product:'瓶装水',cost:'2'},message:'每瓶容量改为0.7升，竞品每瓶500毫升'},null,'',async()=>({rows:[],promotions:[coupon]}));
+  const sizeOnly=await advise({facts:{product:'瓶装水',cost:'2'},message:'每瓶容量改为0.7升，竞品每瓶500毫升'},null,'',async()=>({rows:[],conditionalOffers:[coupon]}));
   assert.deepEqual([sizeOnly.facts.serving,sizeOnly.decision.unit,sizeOnly.decision.basis,sizeOnly.decision.price],['700毫升','瓶','成本试算',250]);
   const search=async()=>({rows:[row]});
   const read=async()=>JSON.stringify({action:'price',product:'老盐百香果',cost:'100'});

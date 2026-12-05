@@ -89,9 +89,14 @@ const listing=document('经典原味夹心饼干 · 超市','- 商品重量：0�
 const deal=document('原味夹心饼干 97g 价格记录','已过期\n活动售价6.50元，领满6减5元券，下单1件实付1.50元。','https://deals.example.cn/item/1');
 const market=analyzeResults([{type:'text',text:[listing,deal].join('\n---\n')}],pack,when);
 assert.deepEqual(market.rows.map(r=>r.cents),[650]);
-assert.equal(market.promotions.length,1);
-assert.match(market.promotions[0].quote,/满6减5.*1\.50元/);
-assert.match(market.promotions[0].label,/过期/);
+assert.equal(market.conditionalOffers.length,1);
+assert.match(market.conditionalOffers[0].quote,/满6减5.*1\.50元/);
+assert.match(market.conditionalOffers[0].label,/过期/);
+const freight=weighed('原味夹心饼干 97g','| 价格 | ￥4.83元 |\n| 运费 | 快递:9.00 门店自提:0.01 |',pack);
+assert.deepEqual(freight.rows,[]);
+assert.match(freight.conditionalOffers[0].quote,/4\.83.*9\.00/);
+assert.match(freight.conditionalOffers[0].label,/运费/);
+assert.equal(weighed('原味夹心饼干 97g','售价：6元\n运费：0.00元',pack).rows[0].cents,600);
 assert.deepEqual(weighed('原味夹心饼干 97g','| 价格 | ￥6.80元 |\n库存 99盒',pack).rows.map(q=>q.cents),[680]);
 for(const [title,body] of [
   ['原味夹心饼干 97g×2','零售价：12元'],
