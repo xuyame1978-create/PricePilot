@@ -32,7 +32,7 @@ function startGarment(text) {
 function profilePage(p) {
   const g = garmentDraft || (p?.garment && {...p.garment,name:p.name,id:p.id});
   if (!g) return garmentIntakePage();
-  const missing = !g.name ? '这是什么衣服？' : g.purchase == null ? '每件实际拿货多少元？' :
+  const missing = !g.name ? '这是什么衣服？' : g.purchase == null && g.statedTotal==null ? '每件实际拿货多少元？' :
     g.extra == null && g.feeBps == null ? '为了算保本价，每件还有多少变动成本，成交时收多少手续费？' :
     g.extra == null ? '除拿货价外，每件还有多少变动成本？' : g.feeBps == null ? '成交时按实收金额收取多少手续费？' :
     !g.style ? '吊牌上有没有厂家款号可以核对同款？' : '';
@@ -43,9 +43,10 @@ function profilePage(p) {
     <div class="garment-fields">${field('商品名称','name',g.name)}
     ${amountField('进货件数','quantity',g.quantity??'',{min:1,step:1,max:100000,optional:true})}
     ${amountField('单件进货价（元）','purchase',inputMoney(g.purchase),{optional:true})}
-    ${amountField('其他单件变动成本（元）','extra',inputMoney(g.extra),{optional:true})}
+    ${g.statedTotal!=null?amountField('原文单件变动成本合计（元）','statedTotal',inputMoney(g.statedTotal),{optional:true}):''}
+    ${amountField('包装运输及其他单件变动成本合计（元）','extra',inputMoney(g.extra),{optional:true})}
     ${amountField('成交手续费率（%）','fee',inputMoney(g.feeBps),{max:99.99,optional:true})}</div>
-    <p class="footnote">费用未知可留空；确认没有时填 0。件数是本次进货数量，销量在试卖时另填。保本价按件计算，不含期间固定成本。</p>
+    ${g.costDetail?`<p>从进货原话识别：${esc(g.costDetail)}。</p>`:''}<p class="footnote">费用未知可留空，试算时会标明假设。件数是进货数量，固定成本另计。</p>
     <h2>用来核对同款</h2><div class="garment-fields">${field('品牌','brand',g.brand,{optional:true})}${field('厂家款号','style',g.style,{optional:true})}
     ${field('颜色、尺码或规格','spec',g.spec,{optional:true})}${longField('面料、成分比例或充绒量','attributes',g.attributes)}</div>
     <details ${g.sku||g.supplier||g.proof?'open':''}><summary>款号来源、本店 SKU 与供应商（选填）</summary>
@@ -62,7 +63,9 @@ async function saveGarmentProfile(v, next='quotes') {
   const name=v.name.trim();
   if(!name) throw Error('请填写商品名称。');
   const values={quantity:v.quantity===''?null:PP.quantity(v.quantity,false),purchase:optionalMoney(v.purchase),
-    extra:optionalMoney(v.extra),feeBps:optionalMoney(v.fee),updatedAt:stamp()};
+    extra:optionalMoney(v.extra),statedTotal:optionalMoney(v.statedTotal),feeBps:optionalMoney(v.fee),updatedAt:stamp()};
+  if(values.statedTotal!=null && values.purchase!=null && ((values.extra==null && values.purchase>values.statedTotal) || (values.extra!=null && values.purchase+values.extra!==values.statedTotal)))
+    throw Error('进货价与附加费用须与填写的成本合计一致，请核对后保存。');
   if(values.feeBps!=null && values.feeBps>=10000) throw Error('成交手续费率须小于 100%。');
   for(const key of ['brand','style','sku','supplier','spec','attributes','proof']) values[key]=v[key].trim();
   if (!p) {
@@ -72,7 +75,7 @@ async function saveGarmentProfile(v, next='quotes') {
     db.products.push(p);
   }
   p.name=name;Object.assign(p.garment,values);
-  p.cost = values.purchase == null || values.extra == null ? null : values.purchase+values.extra;
+  p.cost = values.purchase == null || values.extra == null ? values.statedTotal : values.purchase+values.extra;
   db.current=p.id;
   await persist();
   garmentDraft=null;
@@ -159,7 +162,8 @@ function candidateEvidence(p,ref,custom=false) {
   const g=p.garment,t=Garment.terms(g);
   return `<details class="garment-basis"><summary>查看${custom?'自定售价':'推荐价'}依据</summary>
   ${custom?'<p>售价和假设销量由店主输入。以下行情供对照。</p>':''}
-  ${ref?`<p>${ref.match==='exact'?'已核对同款':'仅有相似款'}的普通单件含运价按不同价位排序，取中间偏低一档，市场参照为 ${garmentMoney(ref.market)}。${t&&ref.market<t.floor?'该报价低于保本价，推荐试卖价提高到保本线。':''}</p>`:'<p>暂无适用的普通单件报价。成本底线只用于判断亏盈。</p>'}
+  ${ref?.market!=null?`<p>${ref.match==='exact'?'已核对同款':'仅有相似款'}的普通单件含运价按不同价位排序，取中间偏低一档，市场参照为 ${garmentMoney(ref.market)}。</p>`:'<p>尚无已核实的市场参照。按已知变动成本 ÷（1 − 试算手续费率 − 暂定目标贡献率 20%）计算起点。</p>'}
+  ${ref?.basis==='候选价低档试卖'?'<p>从店主给定的候选售价中，选择达到上述目标且贡献为正的最低一档。</p>':''}
   <p>单件贡献 = 售价 − 拿货价 − 其他单件变动成本 − 手续费。手续费按售价乘费率，四舍五入到分。</p><p>每件拿货 ${garmentMoney(g.purchase)}，其他变动成本 ${garmentMoney(g.extra)}，成交手续费 ${g.feeBps==null?'待补':compact(g.feeBps)+'%'}。固定成本另计。</p>
   ${g.quotes.map(q=>evidenceRow(p,q,ref,false)).join('')}</details>`;
 }
@@ -170,14 +174,14 @@ function unitResult(g, price, units) {
     ${units==null?'':`<p>假设售出 ${units} 件，总贡献 ${garmentMoney(row.total)}。</p>`}`;
 }
 function garmentsPrices(p) {
-  const g=p.garment,t=Garment.terms(g),ref=Garment.reference(p),trial=g.trial;
+  const g=p.garment,t=Garment.trialTerms(g),ref=Garment.trialOffer(p),trial=g.trial;
   return `<section class="garment-sheet">${garmentHeader(3,p)}
     ${photoArchive(p)}${photoCostLink(p)}
     <div class="garment-toolbar"><a href="#garment-profile">修改商品档案</a><a href="#garment-quotes">核对同行报价（${g.quotes.length}）</a><a href="#review">试卖记录与收银导入</a></div>
-    <div class="garment-floor"><div><span>单件保本价</span><h2>${t?garmentMoney(t.floor):'成本或费率待补'}</h2></div>
-    <div><p>（进货价 + 其他单件变动成本）÷（1 − 手续费率），向上取整到分。</p><small>${t?`（${compact(g.purchase)} + ${compact(g.extra)}）÷（1 − ${compact(g.feeBps)}%）`:'回到档案补充未知项，零费用请填 0。'} · 固定成本另计</small></div></div>
-    <form id="garment-trial"><div class="garment-cards"><section class="panel"><h2>同行参照方案</h2><h3>${ref?.price!=null?garmentMoney(ref.price)+' / 件':'待补推荐依据'}</h3>
-      <p>${ref?ref.match==='exact'?'采用已核对的同款普通报价。':'仅有相似款可作普通价参照，试卖时需观察差异。':'可先填右侧自定售价试算。'}</p>
+    <div class="garment-floor"><div><span>已知成本的单件保本线</span><h2>${t?garmentMoney(t.floor):'进货价待补'}</h2></div>
+    <div><p>（进货价 + 其他单件变动成本）÷（1 − 手续费率），向上取整到分。</p><small>${g.extra==null?'其他费用待补，暂按 0 元。':''}${g.feeBps==null?'手续费待补，暂按 0%。':''} 固定成本另计。</small></div></div>
+    <form id="garment-trial"><div class="garment-cards"><section class="panel"><h2>推荐试卖方案</h2><h3>${ref?.price!=null?garmentMoney(ref.price)+' / 件':'待补推荐依据'}</h3>
+      <p>${esc(ref?.basis||'可填写自定售价试算。')}</p>
       ${amountField('参照方案假设销量（件）','referenceUnits',trial.referenceUnits??'',{min:0,max:g.quantity??100000,step:1,optional:true})}
       <div id="garment-ref-result">${unitResult(g,ref?.price,trial.referenceUnits)}</div>
       ${candidateEvidence(p,ref)}</section>
@@ -188,7 +192,7 @@ function garmentsPrices(p) {
     <p class="footnote">假设销量可留空。进货 ${g.quantity??'待补'} 件；实际成交从收银或试卖记录读取。</p>
     <p id="garment-choice">${p.plans.length?'最近采用的试卖价：'+garmentMoney(p.plans[p.plans.length-1].price):''}</p>
     ${errLine}<div class="hero-actions"><button class="primary" name="intent" value="save">保存试算</button>
-    ${ref?.price!=null?'<button class="secondary" name="intent" value="adoptReference">采用参照价</button>':''}
+    ${ref?.price!=null?'<button class="secondary" name="intent" value="adoptReference">采用推荐试卖价</button>':''}
     <button class="secondary" name="intent" value="adoptCustom">采用自定价</button>
     <button class="secondary" name="intent" value="export">导出 JSON</button></div></form></section>`;
 }
@@ -204,21 +208,21 @@ function updateTrial(form) {
   const p=current(),g=p.garment;
   try {
     const v=readTrial(p,Object.fromEntries(new FormData(form)));
-    $('#garment-ref-result').innerHTML=unitResult(g,Garment.reference(p)?.price,v.referenceUnits);
+    $('#garment-ref-result').innerHTML=unitResult(g,Garment.trialOffer(p)?.price,v.referenceUnits);
     $('#garment-custom-result').innerHTML=unitResult(g,v.price,v.units);
     form.querySelector('.error').textContent='';
   }catch(e){form.querySelector('.error').textContent=e.message;$('#garment-custom-result').textContent='待核对输入';}
 }
 async function submitTrial(p,v,intent) {
-  const g=p.garment,trial=readTrial(p,v),ref=Garment.reference(p);
+  const g=p.garment,trial=readTrial(p,v),ref=Garment.trialOffer(p);
   if(intent==='adoptCustom'||intent==='adoptReference'){
     const price=intent==='adoptCustom'?trial.price:ref?.price;
-    if(price==null || !Garment.terms(g)) throw Error('请先填写售价、成本和费率。');
+    if(price==null || !Garment.trialTerms(g)) throw Error('请先填写售价和单件进货价。');
     const units=intent==='adoptCustom'?trial.units:trial.referenceUnits;
-    p.plans.push({kind:'garment',price,cost:p.cost,at:stamp(),units,feeBps:g.feeBps,
-      purchase:g.purchase,extra:g.extra,floor:Garment.terms(g).floor,
+    p.plans.push({kind:'garment',price,cost:Garment.trialTerms(g).variable,at:stamp(),units,feeBps:g.feeBps,
+      purchase:g.purchase,extra:g.extra,floor:Garment.trialTerms(g).floor,
       evidence:intent==='adoptReference' ? g.quotes.filter(q=>ref.compared.includes(q.id)).map(q=>({id:q.id,source:q.source,excerpt:q.raw,listing_price_yuan:Garment.yuan(q.price),shipping_yuan:Garment.yuan(q.shipping),match_type:q.match,conditions:q.conditions})) : [],
-      contribution:Garment.scenario(g,price).contribution,basis:intent==='adoptCustom'?'店主自定':'同行参照',
+      contribution:Garment.scenario(g,price).contribution,basis:intent==='adoptCustom'?'店主自定':ref.basis,
       quoteIds:intent==='adoptCustom'?[]:ref.selected.slice()});
     p.prices=[price];
   }

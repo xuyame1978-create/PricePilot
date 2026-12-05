@@ -21,6 +21,7 @@ fs.writeFileSync(path.join(dest, 'phone.js'), `(() => {
   const modules = {${bundle}};
   const loaded = { './web/model': PP };
   function require(name) {
+    if (name === './web/garment') return Garment;
     if (name === './market-transport') return require('./native').exchange;
     if (!(name in loaded)) {
       const module = { exports: {} };

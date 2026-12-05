@@ -24,6 +24,63 @@ const PP = (() => {
   }
   const cash = (cents) => (cents / 100).toFixed(2);
   const compact = (cents) => cash(cents).replace(/\.00$/, '');
+  const costLabels = {purchase:'进货价', logistics:'包装运输', packaging:'包装', transport:'运输', extra:'其他变动成本', total:'单件变动成本合计'};
+  function readUnitCosts(value) {
+    const text = String(value || '').normalize('NFKC').replace(/\\/g,'');
+    const parts = {};
+    const tokens = [
+      ['purchase','进货(?:单)?价|拿货(?:单)?价|采购单价|进价|每件拿货|拿货成本|进货成本'],
+      ['logistics','包装(?:和|及|与|、|加)?(?:运输|物流|运费)(?:费|成本)?'],
+      ['packaging','包装(?:费用|成本|费)?'],['transport','运输(?:费用|成本|费)?|物流费|运费'],
+      ['extra','其他(?:每件|单件)?变动成本|其他单件成本'],
+      ['total','(?:每(?:件|份|杯)|单(?:件|份|杯))(?:总)?(?:变动)?成本(?:合计|总计)?|(?:变动成本|单件成本)(?:合计|总计)|成本']
+    ];
+    let competitor=false;
+    for (const clause of text.split(/[。；;，,\n+]/)) {
+      if (/竞品|同行|对手|别家|隔壁|^\s*[A-H](?:款)?\s*(?:售价|报价|标价)/i.test(clause)) competitor=true;
+      if (/本店|我(?:的|们|家|进货)|本款|自家/.test(clause))competitor=false;
+      if (competitor) continue;
+      if (/竞品|同行|对手|别家|隔壁|整批|全批|每批|这批(?:的)?(?:总|共)|合计货款|采购总|总进货|总拿货|预计|假如|假设/.test(clause)) continue;
+      for (const [key,aliases] of tokens) {
+        const pattern = new RegExp('(?:'+aliases+')\\s*(?:改为|改成|调整为|更新为|为|是|[:=])?\\s*[¥￥]?\\s*(\\d+(?:\\.\\d{1,2})?)(?![\\d.%])\\s*(?:元|块)?(?!\\s*(?:/\\s*(?:批|箱)|%))','i');
+        const match = pattern.exec(clause);
+        if (!match) continue;
+        if (/^(?:元|块)?\s*(?:\/\s*(?:批|箱)|%)/.test(clause.slice(match.index+match[0].length))) continue;
+        const prefix=clause.slice(0,match.index);
+        if (/不是|并非|不能按|例如|举例/.test(prefix) || /(?:已含|含有|包括|包含|其中)\s*$/.test(prefix)) continue;
+        if (/固定|房租|进货|拿货|采购|其他|包装|运输|物流|原料|报损|总批/.test(prefix.slice(-5)) && key==='total') continue;
+        if (key==='transport' && /包装(?:和|及|与|加)?$/.test(prefix))continue;
+        parts[key] = money(match[1]);
+      }
+    }
+    return parts;
+  }
+  function costSummary(parts) {
+    const entries=Object.entries(parts || {}).filter(([k,v])=>Object.hasOwnProperty.call(costLabels,k) && Number.isSafeInteger(v) && v>=0);
+    const costs=Object.fromEntries(entries);
+    const additions=['extra',...(costs.logistics==null?['packaging','transport']:['logistics'])].filter(k=>costs[k]!=null);
+    const extra=additions.length?additions.reduce((s,k)=>s+costs[k],0):null;
+    const subtotal=costs.purchase==null?null:costs.purchase+(extra||0);
+    const total=costs.total??subtotal;
+    const detail=entries.filter(([k])=>k!=='total' && (costs.logistics==null || !['packaging','transport'].includes(k)))
+      .map(([k,v])=>costLabels[k]+' '+compact(v)+' 元').join(' + ');
+    return {total,extra,purchase:costs.purchase??null,detail,explicit:costs.total!=null,
+      conflict:costs.total!=null && subtotal!=null && costs.total<subtotal};
+  }
+  function pricingOptions(value) {
+    const text=String(value||'').normalize('NFKC').replace(/\\/g,'');
+    const list=/(\d+(?:\.\d{1,2})?\s*(?:元)?(?:\s*(?:、|,|，|和|或|及|与|\/)\s*\d+(?:\.\d{1,2})?\s*(?:元)?){1,7})/g;
+    const prices=[];
+    for(const m of text.matchAll(list)) {
+      const before=text.slice(Math.max(0,m.index-24),m.index), after=text.slice(m.index+m[0].length,m.index+m[0].length+18);
+      if(!/(?:比较|候选(?:售价|价位|价)|备选(?:售价|价格)|试卖价)\s*[:为是]?\s*$/.test(before) && !/^\s*(?:[两三四五六七八\d]+个)?候选(?:售价|价位|价格)/.test(after))continue;
+      for(const n of m[0].match(/\d+(?:\.\d{1,2})?/g)||[])if(+n>0 && +n<=1000000)prices.push(money(n));
+    }
+    const peers=[];
+    const peer=/(?:^|[。;；:\n])\s*(?:竞品|商品|对照款)?\s*([A-H])\s*(?:款)?\s*(?:售价|报价|标价)\s*[:为]?\s*[¥￥]?\s*(\d+(?:\.\d{1,2})?)\s*元([^。;\n]{0,120})/gi;
+    for(const m of text.matchAll(peer))peers.push({label:m[1].toUpperCase(),price:money(m[2]),excerpt:m[0].replace(/^[。;；:\s]+/,'').trim()});
+    return {prices:[...new Set(prices)].sort((a,b)=>a-b),peers:peers.slice(0,8),simulate:/情景|模拟.{0,12}销量/.test(text)};
+  }
   const measureUnits = '公斤|千克|毫升|公升|克|斤|升|kg|ml|g|l';
   function measurement(amount, unit) {
     const key = unit.toLowerCase();
@@ -239,6 +296,6 @@ const PP = (() => {
     return [...result.values()];
   }
   return { money, quantity, dateCheck, cash, compact, productSpec, gramsOf, measureUnits, measurement,
-    rateSize, referencePrice, productMatch, usableQuote, recommendQuote, trial, salesCsv };
+    readUnitCosts, costSummary, pricingOptions, rateSize, referencePrice, productMatch, usableQuote, recommendQuote, trial, salesCsv };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = PP;

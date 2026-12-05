@@ -6,39 +6,55 @@ const Garment = (() => {
   const yuan = cents => cents == null ? null : cents / 100;
   function parseIntake(value) {
     const text = norm(value);
-    const cost = /(?:拿货(?:单)?价|进货(?:单)?价|进价|采购单价|单件成本|每件成本|每件拿货|拿货成本)\s*(?:为|是|[:￥¥])?\s*(\d+(?:\.\d{1,2})?)(?![\d.])/.exec(text);
+    const costs = model.readUnitCosts(text), summary=model.costSummary(costs);
     const count = /(?:进(?:货|了)?|拿(?:货|了)?|采购(?:了)?|到货|库存|数量)\s*[:为]?\s*(\d+)\s*(?:件|套|条|双)/.exec(text) ||
       /(?:^|[，,\s])(\d+)\s*(?:件|套|条|双)/.exec(text);
-    const names = text.split(/[，,。；;\n]/).map(part => {
+    const ownText=text.split(/(?:观察到市场|市场上有|竞品(?:分析|如下)|目前观察|请你作为)/)[0];
+    const names = ownText.split(/[，,。；;\n]/).map(part => {
       const match = category.exec(part);
       if (!match) return '';
       const before = part.slice(0, match.index).replace(/^.*(?:\d+\s*(?:件|套|条|双)|进了|进货|拿货|一款|品名[:：]?)/, '').trim();
-      return (/^[\u3400-\u9fffA-Za-z0-9 -]{0,28}$/.test(before) ? before : '') + match[0];
+      return (/^[\u3400-\u9fffA-Za-z0-9 -]{0,28}$/.test(before) ? before.replace(/^新品/,'') : '') + match[0];
     }).filter(Boolean);
     const fee = /(?:手续费(?:率)?|平台费率|费率)\s*[:为是]?\s*(\d+(?:\.\d{1,2})?)\s*%/.exec(text);
-    const extra = /(?:其他(?:单件)?变动成本|其他单件成本)\s*[:为是]?\s*(\d+(?:\.\d{1,2})?)\s*元/.exec(text);
-    const labelled = label => new RegExp('(?:'+label+')\\s*[:为是]?\\s*([^,。;，；\\s]{1,40})').exec(text)?.[1] || '';
+    const labelled = label => new RegExp('(?:'+label+')\\s*[:为是]?\\s*([^,。;，；\\s]{1,40})').exec(ownText)?.[1] || '';
     return { name: [...new Set(names)].length === 1 ? names[0] : '', quantity: count ? Number(count[1]) : null,
-      brand:labelled('品牌'),style:labelled('厂家款号|款号'),sku:labelled('本店SKU|本店 SKU'),
-      supplier:labelled('供应商|厂家(?!款号)'),spec:labelled('尺码|规格'),attributes:labelled('面料|属性'),
-      purchase: cost ? model.money(cost[1]) : null, extra: extra ? model.money(extra[1]) : null,
+      brand:labelled('品牌(?!知名度|认知|影响力)'),style:labelled('厂家款号|款号'),sku:labelled('本店SKU|本店 SKU'),
+      supplier:labelled('供应商|厂家(?!款号)'),spec:labelled('尺码|规格'),attributes:ownText.split(/[，,。;；\n]/)
+        .filter(s=>/面料|填充|绒子含量|充绒量/.test(s)).map(s=>s.replace(/^商品采用/,'').trim()).join('，') || labelled('属性'),
+      purchase: summary.purchase, statedTotal:costs.total??null,
+      extra:costs.total!=null && summary.purchase!=null && !summary.conflict ? costs.total-summary.purchase : summary.extra,
+      costDetail:summary.detail,
       feeBps: fee && Number(fee[1]) < 100 ? model.money(fee[1]) : null, description: String(value).trim() };
   }
   const isIntake = s => category.test(s) && (/进货|进了|拿货|采购|进价|到货/.test(s) || s.trim().endsWith(category.exec(s)[0]));
   function terms(g) {
-    if (g.purchase == null || g.extra == null || g.feeBps == null) return null;
-    if (![g.purchase,g.extra,g.feeBps].every(n => Number.isSafeInteger(n) && n >= 0) || g.feeBps >= 10000)
+    const variable=g.purchase!=null && g.extra!=null?g.purchase+g.extra:g.statedTotal;
+    if (variable==null || g.feeBps == null) return null;
+    if (![g.purchase,g.extra,g.statedTotal,variable,g.feeBps].filter(n=>n!=null).every(n => Number.isSafeInteger(n) && n >= 0) || g.feeBps >= 10000)
       throw Error('请核对成本，并将费率填写为 0 至 99.99%。');
-    const variable = g.purchase + g.extra;
     return { variable, floor: Math.ceil(variable * 10000 / (10000 - g.feeBps)) };
   }
   function scenario(g, price, units = null) {
-    const t = terms(g);
+    const t = trialTerms(g);
     if (price == null || !t) return null;
-    const fee = Math.round(price * g.feeBps / 10000);
+    const fee = Math.round(price * (g.feeBps??0) / 10000);
     const contribution = price - t.variable - fee;
     return { price, units, fee, contribution, feasible: price >= t.floor,
       total: units == null ? null : units * contribution };
+  }
+  function trialTerms(g) {
+    return terms({...g,extra:g.extra??(g.statedTotal!=null?null:0),feeBps:g.feeBps??0});
+  }
+  function trialOffer(p) {
+    const g=p.garment, t=trialTerms(g), market=reference(p);
+    if(!t)return market;
+    const target=market?Math.max(market.market,t.floor):Math.ceil(t.variable*10000/(10000-(g.feeBps??0)-2000));
+    if(!Number.isSafeInteger(target) || target<=0 || target>100000000)return market;
+    const options=model.pricingOptions(g.description).prices;
+    const price=options.find(n=>n>=target && scenario(g,n).contribution>0)??target;
+    return {...(market||{market:null,selected:[],compared:[]}),price,target,
+      basis:options.includes(price)?'候选价低档试卖':market?'同行参照':'已知成本试算'};
   }
   function identity(p) {
     const g = p.garment;
@@ -89,17 +105,17 @@ const Garment = (() => {
       reason: differences.length ? differences.join('，') : sameId ? '原文同时出现本店品牌和厂家款号；请核对尺码、面料及关键属性。' : '' };
   }
   function exportData(p, exportedAt) {
-    const g=p.garment, t=terms(g), ref=reference(p);
+    const g=p.garment, t=terms(g), ref=reference(p), offer=trialOffer(p);
     function trial(price, qty, basis) {
       const row=scenario(g, price, qty);
-      return { price_yuan:yuan(price), assumed_units:qty, basis, fee_yuan:yuan(row?.fee),
+      return { price_yuan:yuan(price), assumed_units:qty, basis, assumed_zero_extra:g.extra==null, assumed_zero_fee:g.feeBps==null, fee_yuan:yuan(row?.fee),
         contribution_per_piece_yuan:yuan(row?.contribution), meets_break_even:row?.feasible ?? null,
         hypothetical_total_contribution_yuan:yuan(row?.total) };
     }
     return { schema_version:1, exported_at:exportedAt, currency:'CNY', unit:'件',
       Product:{id:p.id, name:p.name, intake:g.description, purchase_quantity:g.quantity, brand:g.brand, style_code:g.style,
         store_sku:g.sku, supplier:g.supplier, specifications:g.spec, attributes:g.attributes, identity_source:g.proof,
-        purchase_per_piece_yuan:yuan(g.purchase), other_variable_cost_per_piece_yuan:yuan(g.extra), fee_rate_pct:yuan(g.feeBps),
+        purchase_per_piece_yuan:yuan(g.purchase), stated_unit_variable_cost_yuan:yuan(g.statedTotal), other_variable_cost_per_piece_yuan:yuan(g.extra), fee_rate_pct:yuan(g.feeBps),
         photo_sources:g.photos || [], break_even_yuan:yuan(t?.floor), fixed_cost_included:false, updated_at:g.updatedAt},
       MarketQuote:g.quotes.map(q=>({id:q.id, product_id:p.id, source:q.source, url:q.url, excerpt:q.raw, observed_at:q.observedAt,
         match_type:q.match, differences_or_evidence:q.reason, price_type:q.offer, listing_price_yuan:yuan(q.price),
@@ -107,7 +123,7 @@ const Garment = (() => {
         exclusion_reason:eligibility(p,q) || null, used_in_reference:!!ref?.compared.includes(q.id), selected_price_evidence:!!ref?.selected.includes(q.id)})),
       market_reference:ref ? { match_type:ref.match, market_price_yuan:yuan(ref.market), quote_ids:ref.selected,
         comparison_quote_ids:ref.compared, raised_to_break_even:ref.price != null && ref.price>ref.market } : null,
-      TrialPlan:{reference:ref ? trial(ref.price,g.trial.referenceUnits,'同行报价与单件保本价') : null,
+      TrialPlan:{reference:offer ? trial(offer.price,g.trial.referenceUnits,offer.basis||'同行报价与单件保本价') : null,
         custom:trial(g.trial.price,g.trial.units,'店主自定试卖'), adopted_price_yuan:yuan(p.plans[p.plans.length-1]?.price),
         adopted_history:p.plans.filter(plan=>plan.kind==='garment').map(plan=>({ adopted_at:plan.at,price_yuan:yuan(plan.price),
           purchase_per_piece_yuan:yuan(plan.purchase),other_variable_cost_per_piece_yuan:yuan(plan.extra),fee_rate_pct:yuan(plan.feeBps),
@@ -118,6 +134,6 @@ const Garment = (() => {
         variable_cost_total_yuan:yuan(r.cost),fee_included_yuan:yuan(r.fee),recorded_fee_rate_pct:yuan(r.feeBps), actual_unit_price_yuan:yuan(r.price),
         net_average_per_piece_yuan:r.units ? yuan(Math.round(r.net/r.units)) : null, contribution_yuan:r.cost==null ? null : yuan(r.net-r.cost)})) };
   }
-  return { parseIntake,isIntake,terms,scenario,identity,eligibility,reference,quoteHints,exportData,yuan };
+  return { parseIntake,isIntake,terms,trialTerms,trialOffer,scenario,identity,eligibility,reference,quoteHints,exportData,yuan };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Garment;
