@@ -2,7 +2,7 @@
 const exchange = require('./market-transport');
 const { readReport } = require('./report');
 const { productSpec } = require('./web/model');
-const { packageQuotes } = require('./package-quotes');
+const { packageQuotes, packagePromotion } = require('./package-quotes');
 
 const {menuQuote,drinkFamily}=require('./drink-menu');
 const method = '公开网页检索 · Exa';
@@ -46,7 +46,8 @@ async function retrieve(product, focus) {
         params: {
           name: 'web_search_exa',
           arguments: {
-            query: focus === 'similar' ? '中国大陆 '+drinkFamily(spec.name)+' 现制饮品 单品菜单 价格 杯型 容量 '+(spec.size?.amount||'') :
+            query: focus === 'retail' ? spec.name+' '+spec.size.amount+(spec.size.kind==='volume'?'ml':'g')+' 单件 活动售价 门店 零售 多少钱' :
+              focus === 'similar' ? '中国大陆 '+drinkFamily(spec.name)+' 现制饮品 单品菜单 价格 杯型 容量 '+(spec.size?.amount||'') :
               focus === 'garment' ? '中国大陆 ' + product + ' 服装单件零售价 品牌厂家款号 面料规格 普通价格 会员条件 单件运费' :
               focus === 'volume' ?
               '中国大陆 ' + spec.name + ' ' + spec.size.amount + 'mL ' + (spec.size.amount / 1000) + '升 饮品菜单或商家商品页 单杯或单瓶零售价 或每升售价' :
@@ -57,8 +58,8 @@ async function retrieve(product, focus) {
               '」' + (focus === 'menu' ? '门店菜单、价目表或记者到店走访' :
                 focus === 'store' ? '品牌官网商城单品页，标明零售价和销售单位' : '商家官网商品页、门店菜单或媒体实地走访') +
               '，人民币零售标价，单件价格和销售规格。',
-            objective: focus === 'garment' ? '摘录具体单品页上的品牌、款号、颜色尺码、用料、普通标价、会员价、起购和运费条件。保留原文，不推算价格。' :
-              '优先近期的单款商品页或门店报价，摘取包含产品名、人民币零售价和单位的原句及原文链接。排除批发、促销、配件、教程和海外商品。',
+            ...(focus==='retail'?{}:{objective:focus === 'garment' ? '摘录具体单品页上的品牌、款号、颜色尺码、用料、普通标价、会员价、起购和运费条件。保留原文，不推算价格。' :
+              '优先近期的单款商品页或门店报价，摘取包含产品名、人民币零售价和单位的原句及原文链接。排除批发、促销、配件、教程和海外商品。'}),
             numResults: 8,
           },
         },
@@ -254,10 +255,12 @@ function quotes(doc, target) {
 function analyzeResults(content, product, observedAt, focus) {
   const spec = productSpec(product);
   const docs = documents(content),
-    rows = [],
+    rows = [], promotions = [],
     keys = new Set();
   for (const doc of docs) {
     if (foreignDocument(doc)) continue;
+    const offer=spec.size && packagePromotion(doc,spec);
+    if(offer)promotions.push({...offer,observedAt});
     const menu=menuQuote(doc,spec,focus==='similar');
     const found = menu.length || focus==='similar' ? menu : !spec.size ? quotes(doc, product) : packageQuotes(doc, spec);
     for (const r of found) {
@@ -272,18 +275,33 @@ function analyzeResults(content, product, observedAt, focus) {
     method,
     observedAt,
     rows,
+    promotions,
     sources: docs.map(({ source, url, published }) => ({ source, url, published })),
   };
 }
 const pending = new Map();
+function mergeResults(result,extra) {
+  for (const s of extra.sources) if (!result.sources.some(old => old.url === s.url)) result.sources.push(s);
+  for (const r of extra.rows) if (!result.rows.some(old => old.url === r.url && old.quote === r.quote && old.cents === r.cents)) result.rows.push(r);
+  for (const p of extra.promotions||[]) if (!result.promotions.some(old=>old.url===p.url)) result.promotions.push(p);
+}
 async function searchMarket(value, focus = '') {
   const product = typeof value === 'string' ? value.trim() : '';
   if (!product || product.length > 120) throw Error('请填写 1 至 120 字的产品名称。');
   const query = JSON.stringify([product, focus]);
   if (pending.has(query)) return pending.get(query);
   if (pending.size >= 4) throw Error('还有查价任务正在进行，请稍后重试。');
-  const work = retrieve(product, focus)
-    .then((content) => analyzeResults(content, product, new Date().toISOString(),focus))
+  const read=async mode=>analyzeResults(await retrieve(product,mode),product,new Date().toISOString(),mode);
+  const work = (async()=>{
+    if(focus || !productSpec(product).size)return read(focus);
+    // One search targets merchants, the other includes comparison and promotion pages.
+    const attempts=await Promise.allSettled([read(focus),read('retail')]);
+    const good=attempts.filter(r=>r.status==='fulfilled');
+    if(!good.length)throw attempts[0].reason;
+    const result=good[0].value;
+    if(good.length>1)mergeResults(result,good[1].value);
+    return result;
+  })()
     .catch((err) => {
       throw Error(err.message === limited ? limited : unavailable);
     })
@@ -296,11 +314,10 @@ async function reviewMarket(product, decide, search = searchMarket) {
   const spec = productSpec(product);
   product = spec.query;
   const first = await search(product);
-  const result = { ...first, rows: [...first.rows], sources: [...first.sources] };
+  const result = { ...first, rows: [...first.rows], sources: [...first.sources], promotions:[...(first.promotions||[])] };
   const steps = [];
   function merge(extra) {
-    for (const s of extra.sources) if (!result.sources.some(old => old.url === s.url)) result.sources.push(s);
-    for (const r of extra.rows) if (!result.rows.some(old => old.url === r.url && old.quote === r.quote && old.cents === r.cents)) result.rows.push(r);
+    mergeResults(result,extra);
   }
   const retrySize = spec.size && !result.rows.length;
   if (retrySize) {

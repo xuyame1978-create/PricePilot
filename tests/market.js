@@ -84,6 +84,23 @@ for (const title of ['柠檬茶 700g', '柠檬茶 500mL', '柠檬茶 700ml×2', 
 assert.equal(weighed('柠檬茶 700ml', '容量：500ml\n售价：14元', tea).rows.length, 0);
 assert.equal(weighed('柠檬茶 500ml', '柠檬茶每升售价20元', tea).rows.length, 0);
 assert.equal(weighed('柠檬茶 0.7L', '零售价：2元/100ml', tea).rows[0].milliliters, 100);
+const pack='原味夹心饼干 97克';
+const listing=document('经典原味夹心饼干 · 超市','- 商品重量：0克\n- 本店售价：￥6.50元 会员：￥5.80元\n- 盒: 97g [￥0.00元]');
+const deal=document('原味夹心饼干 97g 价格记录','已过期\n活动售价6.50元，领满6减5元券，下单1件实付1.50元。','https://deals.example.cn/item/1');
+const market=analyzeResults([{type:'text',text:[listing,deal].join('\n---\n')}],pack,when);
+assert.deepEqual(market.rows.map(r=>r.cents),[650]);
+assert.equal(market.promotions.length,1);
+assert.match(market.promotions[0].quote,/满6减5.*1\.50元/);
+assert.match(market.promotions[0].label,/过期/);
+assert.deepEqual(weighed('原味夹心饼干 97g','| 价格 | ￥6.80元 |\n库存 99盒',pack).rows.map(q=>q.cents),[680]);
+for(const [title,body] of [
+  ['原味夹心饼干 97g×2','零售价：12元'],
+  ['原味夹心饼干 97g','库存 99盒，起订2盒\n零售价：6元'],
+  ['原味夹心饼干 97g','已下架\n零售价：6元'],
+  ['原味夹心饼干 97g 草莓味','零售价：6元'],
+  ['原味夹心饼干 97g','| 价格 | 6.80 |'],
+  ['原味夹心饼干 97g','活动售价6元，下单两件可用券，实付9元'],
+])assert.equal(weighed(title,body,pack).rows.length,0,title+body);
 console.log(
   'Passed quote parsing, source binding, deduplication, incompatible units, foreign currencies and empty results.',
 );

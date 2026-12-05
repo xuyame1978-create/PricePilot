@@ -22,6 +22,19 @@ assert.equal(decide({...f,cost:'8',fee:'',margin:''},[]).price,1000);
 assert.equal(decide({...f,cost:'15',fee:'',margin:''},[row]).price,1875);
 assert.throws(()=>decide({...f,fee:'80'},[]),/100%/);
 async function run(){
+  const message='奥利奥原味夹心饼干，每包97克，单包总变动成本4元，按单包零售，帮我定个试卖价。';
+  const coupon={source:'促销页',url:'https://retail.example/deal',quote:'领券减5元',published:''};
+  const correct=async query=>{
+    assert.equal(query,'奥利奥原味夹心饼干 97克');
+    return {rows:[{product:query,kind:'piece',unit:'97克',cents:650,url:'https://retail.example/regular'}],promotions:[coupon]};
+  };
+  for(const read of [null,async()=>JSON.stringify({action:'price',product:'奥利奥原味夹心饼干',serving:'每包97克'})]){
+    const biscuit=await advise({message},read,'test',correct);
+    assert.deepEqual([biscuit.facts.serving,biscuit.decision.unit,biscuit.decision.cost,biscuit.decision.price,biscuit.decision.contribution],['97克','包',400,650,250]);
+    assert.deepEqual(biscuit.decision.promotions,[coupon]);
+  }
+  const sizeOnly=await advise({facts:{product:'瓶装水',cost:'2'},message:'每瓶容量改为0.7升，竞品每瓶500毫升'},null,'',async()=>({rows:[],promotions:[coupon]}));
+  assert.deepEqual([sizeOnly.facts.serving,sizeOnly.decision.unit,sizeOnly.decision.basis,sizeOnly.decision.price],['700毫升','瓶','成本试算',250]);
   const search=async()=>({rows:[row]});
   const read=async()=>JSON.stringify({action:'price',product:'老盐百香果',cost:'100'});
   const r=await advise({message:'给老盐百香果定价'},read,'vision',search);

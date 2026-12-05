@@ -37,6 +37,11 @@ function articleDate(r) {
   ];
   return r?.date || (dates.length === 1 ? `文中日期 ${dates[0]}` : '走访日期待核实');
 }
+function promotionEvidence(offers) {
+  if(!offers?.length)return '';
+  return '<h3>单独核对的促销报价</h3><p>推荐试卖价仅使用上方的普通报价或本店成本。</p>'+
+    offers.map(q=>'<p>'+sourceHTML(q)+' · '+esc(q.label)+'<br>'+esc(q.quote)+'<br>'+esc(articleDate(q))+'</p>').join('');
+}
 function articlePage() {
   if (!analysis) return articleInput();
   const r = analysis.rows[analysis.recommendation?.index];
@@ -58,7 +63,7 @@ function articlePage() {
     <p class="footnote">${esc(analysis.method)}${analysis.decision ? ' · ' + analysis.decision.steps.map(esc).join('，') : ''}</p>
     ${analysis.reviewError ? `<p role="alert">核对未完成：${esc(analysis.reviewError)} ${button('model-settings', '检查模型接入', 'secondary')}</p>` : ''}
     <details class="article-evidence"><summary>查看报价依据（${analysis.rows.length} 条）</summary>
-    <p>${online ? esc(analysis.method) : sourceHTML(articleDraft) + ' · ' + esc(analysis.method)}</p>${analysis.rows.map((q, i) => `<div><b>${esc(q.label)}${i === analysis.recommendation?.index ? ' · 当前依据' : ''}</b><p>${esc(q.context)}</p>${online ? `<p>${sourceHTML(q)} · ${esc(articleDate(q))}</p>` : ''}${q.kind === 'pack' ? `<small>按份报价，${q.approx ? '数量为约数，' : ''}仅作包装规格参考。</small>` : ''}</div>`).join('')}</details>${links.length ? `<details class="article-evidence"><summary>其他检索到的网页（${links.length}）</summary>${links.map((ref) => `<p>${sourceHTML(ref)}</p>`).join('')}</details>` : ''}</section>`;
+    <p>${online ? esc(analysis.method) : sourceHTML(articleDraft) + ' · ' + esc(analysis.method)}</p>${analysis.rows.map((q, i) => `<div><b>${esc(q.label)}${i === analysis.recommendation?.index ? ' · 当前依据' : ''}</b><p>${esc(q.context)}</p>${online ? `<p>${sourceHTML(q)} · ${esc(articleDate(q))}</p>` : ''}${q.kind === 'pack' ? `<small>按份报价，${q.approx ? '数量为约数，' : ''}仅作包装规格参考。</small>` : ''}</div>`).join('')}${promotionEvidence(analysis.promotions)}</details>${links.length ? `<details class="article-evidence"><summary>其他检索到的网页（${links.length}）</summary>${links.map((ref) => `<p>${sourceHTML(ref)}</p>`).join('')}</details>` : ''}</section>`;
 }
 function sourceHTML(ref) {
   const label = esc(ref.source || '用户提供的资料');

@@ -89,6 +89,7 @@ function decisionCard(result){
     <details><summary>查看定价依据</summary>
     ${d.count?`<p>本组 ${d.count} 个来源。按同类销售单位的价格排序，取中位一档，偶数时取较低一档。</p>`:''}
     ${d.evidence.map(q=>`<p>${sourceHTML(q)} · ${esc(q.context)}${q.published?' · 发布于 '+esc(q.published):''} · 查询于 ${esc(new Date(q.observedAt).toLocaleDateString('zh-CN'))}</p>`).join('')}
+    ${promotionEvidence(d.promotions)}
     ${d.cost!=null?`<p>成本目标价 = 单份变动成本 ÷（1 − 手续费率 − 目标贡献率），向上取整到分。${d.target!=null?'本次成本目标价 '+compact(d.target)+' 元。':''}${d.packAnchor!=null?'普通同数量报价用于在满足目标的候选价中选档。':'有行情时取参照价与成本目标价中较高的一项。'}固定成本另计。</p>`:''}
     </details>
     ${d.price?`<div class="hero-actions"><button type="button" class="primary" data-act="advisor-adopt" ${conversation.saved||advisorBusy?'disabled':''}>${conversation.saved?'已存入商品账本':'采用这个试卖价'}</button>${boardButton(conversation.saved && conversation.sourceId?'product-'+conversation.sourceId:'chat')}</div>`:''}</section>`;
