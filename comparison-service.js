@@ -118,19 +118,6 @@ module.exports = function comparisonService({read, write, protect, request, sign
       if(drink)sources.push(['公开饮品菜单',menuSearch(query,request)]);
       else if(cfg.retail?.secret)sources.push(['值得买',worthBuy(query,cfg.retail,request,sign,extract)]);
       if(cfg.endpoint)sources.push(['自有接口',handle('search',{query})]);
-      if(!sources.length && input.publicFallback===true){
-        const spec=productSpec(query),{searchMarket}=require('./market');
-        const {referencePrice,usableQuote}=require('./web/model');
-        const web=await searchMarket(query);
-        const offers=web.rows.filter(row=>usableQuote(row) && referencePrice(row,spec.size?.amount)>0).map(row=>({
-          title:row.source,shop:'',price:referencePrice(row,spec.size?.amount)/100,currency:'CNY',
-          spec:spec.size?spec.size.amount+spec.size.unit:row.unit,link:row.url,source:'公开商品页',
-          relation:row.label,terms:row.context}));
-        return {query,source:'公开商品页检索',time:web.observedAt,total:offers.length,skipped:0,offers,
-          warning:'值得买尚未授权。本次查到 '+offers.length+' 条可核对的公开报价，授权后可查平台返回的价格。'};
-      }
-      if(!sources.length)return {query,source:'电商比价',time:new Date().toISOString(),total:0,skipped:0,offers:[],
-        warning:'电商比价尚未授权。在「比价接口」填写值得买凭据或接入自己的报价服务。'};
       const results=await Promise.allSettled(sources.map(s=>s[1]));
       const offers=[],warnings=[],names=[];
       let total=0,skipped=0;
@@ -141,6 +128,23 @@ module.exports = function comparisonService({read, write, protect, request, sign
         if(g.warning)warnings.push(g.warning);
         for(const o of g.offers)offers.push({...o,source:o.source||g.source});
       });
+      if(!sources.length)warnings.push('电商比价尚未授权。在「比价接口」填写值得买凭据或接入自己的报价服务。');
+      if(!drink && !offers.length && input.publicFallback===true) {
+        const spec=productSpec(query),{searchMarket}=require('./market');
+        const {referencePrice,usableQuote}=require('./web/model');
+        try {
+          const web=await searchMarket(query);
+          for(const row of web.rows) {
+            const price=referencePrice(row,spec.size?.amount);
+            if(!usableQuote(row) || !(price>0))continue;
+            offers.push({title:row.source,shop:'',price:price/100,currency:'CNY',
+              spec:spec.size?spec.size.amount+spec.size.unit:row.unit,link:row.url,source:'公开商品页',
+              relation:row.label,terms:row.context});
+          }
+          names.push('公开商品页检索');total+=offers.length;
+          warnings.push('已补查公开商品页，找到 '+offers.length+' 条可核对的报价。');
+        } catch(error) {warnings.push('公开报价补查未完成。'+error.message);}
+      }
       return {query,source:names.join('、')||'比价查询',time:new Date().toISOString(),total,skipped,offers,warning:warnings.join(' ')};
     }
     if (!cfg.endpoint) throw Error('请先接入自己的比价 API。');

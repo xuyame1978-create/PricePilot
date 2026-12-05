@@ -135,13 +135,13 @@ async function saveComparison(form, values, test) {
     if (page !== 'price-api' || !form.isConnected) return;
     notify('比价接口设置已保存');
     go('price-compare');
-    if (test) await runComparison(probe,'');
+    if (test) await runComparison(probe,'','custom');
   } finally { buttons.forEach(b=>b.disabled=false); }
 }
 function comparisonPage() {
   const queryInput = (name,label,value,optional) => `<label class="field"><span>${label}</span><input name="${name}" list="store-products" value="${esc(value)}" maxlength="120" ${optional?'':'required'} placeholder="输入品名和规格，或选择账本商品"></label>`;
   return `<section class="store-page"><div class="store-head"><div><h1>商品比价</h1><p>按商品核对品牌、平台、规格和购买条件。</p></div><a class="secondary link-btn" href="#price-api">管理比价接口</a></div>
-    <section class="store-sheet"><form id="compare-search"><label class="field"><span>查询范围</span><select name="channel">${[['auto','按商品自动选择'],['menu','现制饮品菜单'],['retail','电商平台报价']].map(([v,l])=>'<option value="'+v+'" '+(v===compareState.channel?'selected':'')+'>'+l+'</option>').join('')}</select></label><div class="api-grid">${queryInput('first','查询商品',compareState.terms[0],false)}${queryInput('second','对比商品（可选）',compareState.terms[1],true)}</div>
+    <section class="store-sheet"><form id="compare-search"><label class="field"><span>查询范围</span><select name="channel">${[['auto','按商品自动选择'],['menu','现制饮品菜单'],['retail','电商平台报价'],...(compareState.settings.configured?[['custom','仅查自有接口']]:[])].map(([v,l])=>'<option value="'+v+'" '+(v===compareState.channel?'selected':'')+'>'+l+'</option>').join('')}</select></label><div class="api-grid">${queryInput('first','查询商品',compareState.terms[0],false)}${queryInput('second','对比商品（可选）',compareState.terms[1],true)}</div>
     <datalist id="store-products">${db.products.map(p=>`<option value="${esc(p.name)}"></option>`).join('')}</datalist>
     ${errLine}<button class="primary" ${compareState.busy?'disabled':''}>${compareState.busy?'正在查询…':'查询报价'}</button></form></section>
     <div id="comparison-output" aria-live="polite">${compareResults()}</div></section>`;
@@ -158,7 +158,7 @@ async function runComparison(first,second,channel='auto') {
   compareState.busy = true;
   if (page === 'price-compare') main.innerHTML = comparisonPage();
   const result = await Promise.all(terms.filter(Boolean).map(async query => {
-    try { return await comparisonCall('lookup',{query,channel,publicFallback:true}); }
+    try { return await comparisonCall(channel==='custom'?'search':'lookup',{query,channel,publicFallback:true}); }
     catch(e) { return {query,error:e.message}; }
   }));
   if (seq !== searchSequence) return;

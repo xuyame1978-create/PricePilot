@@ -103,7 +103,8 @@ function decide(facts,rows){
     const price=PP.referencePrice(row,spec.size?.amount);
     const similar=['同口味相似饮品','同名不同杯量'].includes(row.relation);
     const match=PP.productMatch(row,spec.query);
-    if(!price || !PP.usableQuote(row) || (!similar && match==='different'))return null;
+    if(!price || !PP.usableQuote(row) || (!similar && match==='different') ||
+      (row.menuSize && spec.size && row.menuSize!==spec.size.amount))return null;
     return {row,price,tier:similar?2:row.needsConfirmation||match!=='exact'?1:0};
   }).filter(Boolean).sort((a,b)=>a.tier-b.tier);
   // Compare prices within one sale unit and package size. Count each source once.
@@ -126,7 +127,7 @@ function decide(facts,rows){
   const test=facts.testPrice===''?null:PP.money(facts.testPrice);
   return {price,floor,target,fee,margin,assumed,cost,contribution:contribution(price),test,testContribution:contribution(test),
     anchor:pick?.price??null,reference:pick?.row||null,count:cohort.length,evidence:cohort.map(o=>o.row).slice(0,12),
-    unit:first?.tier===2?'份':pick?.row.kind==='piece'?pick.row.unit:spec.size?spec.size.amount+spec.size.unit:'份',
+    unit:pick?.row.kind==='piece'?pick.row.unit:spec.size?spec.size.amount+spec.size.unit:'份',
     basis:pick?(price>pick.price?'成本约束高于行情参照':pick.tier===2?'相似款试卖参照':pick.row.brand?'同名饮品菜单参照':pick.tier===1?'规格待核对的行情参照':'同款零售参照'):price?'成本试算':'待补成本'};
 }
 async function findRows(spec,search=searchMarket){
@@ -141,7 +142,8 @@ async function findRows(spec,search=searchMarket){
     }
     catch(e){warnings.push(e.message);}
   };
-  const usable=()=>rows.some(q=>PP.usableQuote(q) && PP.productMatch(q,spec.query)!=='different' && PP.referencePrice(q,spec.size?.amount)>0);
+  const usable=()=>rows.some(q=>PP.usableQuote(q) && (!q.menuSize || !spec.size || q.menuSize===spec.size.amount) &&
+    (PP.productMatch(q,spec.query)!=='different' || q.relation==='同口味相似饮品') && PP.referencePrice(q,spec.size?.amount)>0);
   await read();
   if(!usable())await read(spec.size?spec.size.kind:'menu');
   if(!usable() && (spec.size?.kind==='volume' || /茶|咖啡|老盐|果汁|果饮|饮品|拿铁|气泡水|椰乳/.test(spec.name)) && drinkFamily(spec.name) && !denyDrink.test(spec.name) && spec.size?.kind!=='weight')await read('similar');

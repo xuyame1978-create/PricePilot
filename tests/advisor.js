@@ -16,6 +16,8 @@ const similar=menuQuote({...doc,body:doc.body.replace('老盐百香果','百香�
 assert.equal(similar.relation,'同口味相似饮品');
 const f={product:'老盐百香果',serving:'700毫升',cost:'6',fee:'2',margin:'40',testPrice:'5'};
 const d=decide(f,[similar,row]);assert.equal(d.anchor,1100);assert.equal(d.price,1100);assert.equal(d.floor,613);assert.equal(d.contribution,478);assert.equal(d.testContribution,-110);
+assert.equal(decide(f,[similar]).unit,'杯');
+assert.equal(decide(f,[{...similar,menuSize:500}]).anchor,null);
 assert.equal(decide(f,[]).price,1035);
 assert.equal(decide({...f,cost:'',margin:''},[]).price,null);
 assert.equal(decide({...f,cost:'8',fee:'',margin:''},[]).price,1000);
