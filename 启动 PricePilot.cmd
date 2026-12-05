@@ -1,10 +1,16 @@
 @echo off
-cd /d "%~dp0"
-where node >nul 2>&1
+setlocal
+set "installed=%LOCALAPPDATA%\Programs\PricePilot\build\desktop\PricePilot.exe"
+if exist "%installed%" (
+  start "" "%installed%"
+  exit /b
+)
+pushd "%~dp0"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\desktop\install.ps1" -BuildOnly
 if errorlevel 1 (
-  echo Please install Node.js 14.18 or later, then launch again.
   pause
+  popd
   exit /b 1
 )
-node server.js --open
-if errorlevel 1 pause
+start "" ".\build\desktop\PricePilot.exe"
+popd

@@ -50,7 +50,7 @@ try {
 
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $program = Join-Path $dest 'PricePilot.exe'
-& $compiler /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$program" "/win32icon:$iconFile" "/win32manifest:$PSScriptRoot\PricePilot.manifest" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "/reference:$dest\Microsoft.Web.WebView2.Core.dll" "/reference:$dest\Microsoft.Web.WebView2.WinForms.dll" "$PSScriptRoot\PricePilot.cs"
+& $compiler /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$program" "/win32icon:$iconFile" "/win32manifest:$PSScriptRoot\PricePilot.manifest" "/resource:$PSScriptRoot\workbench.js,PricePilot.DesktopBridge" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "/reference:$dest\Microsoft.Web.WebView2.Core.dll" "/reference:$dest\Microsoft.Web.WebView2.WinForms.dll" "$PSScriptRoot\PricePilot.cs" "$PSScriptRoot\DesktopWorkspace.cs"
 if ($LASTEXITCODE -ne 0) { throw '桌面应用编译失败。' }
 if ($BuildOnly) { return }
 

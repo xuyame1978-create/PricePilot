@@ -17,6 +17,10 @@
   font-variant-numeric: tabular-nums;
 }
 .store-page {max-width:1180px;margin:auto}
+.windows-workbench body > header {display:none}
+.windows-workbench main {max-width:none;margin:0;padding:clamp(18px,2.5vw,36px)}
+.windows-workbench .store-page {margin:0;max-width:none}
+.windows-workbench .store-head h1 {font-size:2rem}
 .store-head,.store-links,.store-filters {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .store-head {justify-content:space-between;margin:8px 0 24px}
 .store-head h1 {font-size:clamp(2rem,3.7vw,3.35rem);line-height:1.22;letter-spacing:-.04em}

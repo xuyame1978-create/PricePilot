@@ -34,8 +34,13 @@ internal static class Program
 internal sealed class Workbench : Form
 {
     const string Origin = "http://127.0.0.1:8320";
+    readonly string appRoot = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(typeof(Workbench).Assembly.Location), "..", ".."));
     readonly WebView2 view = new WebView2();
     readonly Label status = new Label();
+    readonly Panel content = new Panel();
+    readonly DesktopOverview overview = new DesktopOverview();
+    readonly DesktopNavigation navigation;
+    readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 32 * 1024 * 1024 };
     readonly System.Windows.Forms.Timer activationTimer = new System.Windows.Forms.Timer();
     Process service;
     bool closing;
@@ -45,37 +50,71 @@ internal sealed class Workbench : Form
         Text = "PricePilot 价有据";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(620, 480);
+        Font = new Font("Microsoft YaHei UI",10);
+        AutoScaleDimensions = new SizeF(96,96);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        MinimumSize = new Size(800, 530);
         var area = Screen.FromPoint(Cursor.Position).WorkingArea;
         Size = new Size(Math.Min(1360, area.Width), Math.Min(930, area.Height));
         BackColor = Color.FromArgb(250, 248, 243);
-        view.Bounds = ClientRectangle;
+        view.Dock = DockStyle.Fill;
         view.DefaultBackgroundColor = BackColor;
+        navigation = new DesktopNavigation(Icon);
+        navigation.Visible = false;
+        navigation.Command += SendCommand;
+        overview.Command += SendCommand;
+        overview.FiltersChanged += (store,period) => Send(new { command="filters",store,period });
+        overview.Visible = false;
+        content.Dock = DockStyle.Fill;
         status.Dock = DockStyle.Fill;
         status.TextAlign = ContentAlignment.MiddleCenter;
         status.Text = "正在打开本机定价工作台…";
-        Controls.Add(view);
-        Controls.Add(status);
+        content.Controls.Add(view);
+        content.Controls.Add(overview);
+        content.Controls.Add(status);
+        Controls.Add(content);
+        Controls.Add(navigation);
         status.BringToFront();
-        ClientSizeChanged += (sender, args) => ResizeWorkbench();
         Shown += async (sender, args) => await OpenAsync();
         activationTimer.Interval = 180;
         activationTimer.Tick += (sender, args) =>
         {
             if (!activate.WaitOne(0)) return;
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
-            ResizeWorkbench();
             Show();
             Activate();
-            view.Focus();
+            if (!overview.Visible) view.Focus();
         };
         activationTimer.Start();
     }
 
-    void ResizeWorkbench()
+    void Send(object message)
     {
-        if (!closing && WindowState != FormWindowState.Minimized && ClientSize.Width > 0 && ClientSize.Height > 0)
-            view.Bounds = ClientRectangle;
+        if (!closing && view.CoreWebView2 != null) view.CoreWebView2.PostWebMessageAsJson(json.Serialize(message));
+    }
+
+    void SendCommand(string command,string value)
+    {
+        Send(new { command,value });
+    }
+
+    void ApplyWorkspace(object sender,CoreWebView2WebMessageReceivedEventArgs args)
+    {
+        Uri source;
+        if (closing || !Uri.TryCreate(args.Source,UriKind.Absolute,out source) || source.GetLeftPart(UriPartial.Authority)!=Origin)
+            return;
+        var state=json.Deserialize<WorkspaceState>(args.WebMessageAsJson);
+        if (state == null || string.IsNullOrEmpty(state.nav)) return;
+        bool showOverview=state.page=="overview" && state.overview!=null && !state.dialog;
+        navigation.Visible=true;
+        navigation.Enabled=!state.dialog;
+        navigation.SelectPage(state.page=="price-api"?state.page:state.nav);
+        if(showOverview) overview.Display(state.overview);
+        overview.Visible=showOverview;
+        view.Visible=!showOverview;
+        status.Hide();
+        if (showOverview) overview.BringToFront();
+        else view.BringToFront();
     }
 
     static async Task<bool> IsReadyAsync()
@@ -105,12 +144,11 @@ internal sealed class Workbench : Form
     async Task StartServiceAsync()
     {
         if (await IsReadyAsync() || closing) return;
-        string root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", ".."));
-        if (!File.Exists(Path.Combine(root, "server.js")))
+        if (!File.Exists(Path.Combine(appRoot, "server.js")))
             throw new IOException("缺少 server.js，请从仓库目录重新安装桌面入口。");
-        string bundledNode = Path.Combine(root, "runtime", "node.exe");
+        string bundledNode = Path.Combine(appRoot, "runtime", "node.exe");
         var start = new ProcessStartInfo(File.Exists(bundledNode) ? bundledNode : "node.exe", "server.js");
-        start.WorkingDirectory = root;
+        start.WorkingDirectory = appRoot;
         start.UseShellExecute = false;
         start.CreateNoWindow = true;
         start.EnvironmentVariables["PRICEPILOT_PORT"] = "8320";
@@ -122,6 +160,20 @@ internal sealed class Workbench : Form
             await Task.Delay(150);
         }
         if (!closing) throw new IOException("本机服务启动失败，请检查 8320 端口是否被其他程序占用。");
+    }
+
+    // Load the installed interface even if a browser workspace already owns the local data service.
+    void LoadDesktopAsset(object sender,CoreWebView2WebResourceRequestedEventArgs args)
+    {
+        var uri = new Uri(args.Request.Uri);
+        if (args.Request.Method != "GET" || uri.GetLeftPart(UriPartial.Authority) != Origin) return;
+        string file = uri.AbsolutePath == "/" ? "index.html" : uri.AbsolutePath.Substring(1);
+        if (file != "index.html" && !System.Text.RegularExpressions.Regex.IsMatch(file,@"^[a-z-]+\.(js|css)$")) return;
+        string path = Path.Combine(appRoot,"web",file);
+        if (!File.Exists(path)) return;
+        string type = file.EndsWith(".js") ? "text/javascript" : file.EndsWith(".css") ? "text/css" : "text/html";
+        args.Response = view.CoreWebView2.Environment.CreateWebResourceResponse(new MemoryStream(File.ReadAllBytes(path)),200,"OK",
+            "Content-Type: "+type+"; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff");
     }
 
     async Task OpenAsync()
@@ -136,6 +188,14 @@ internal sealed class Workbench : Form
             if (closing) return;
             await view.EnsureCoreWebView2Async(environment);
             if (closing) return;
+            view.CoreWebView2.Settings.IsStatusBarEnabled = false;
+            foreach (var type in new[]{CoreWebView2WebResourceContext.Document,CoreWebView2WebResourceContext.Script,CoreWebView2WebResourceContext.Stylesheet})
+                view.CoreWebView2.AddWebResourceRequestedFilter(Origin+"/*",type);
+            view.CoreWebView2.WebResourceRequested += LoadDesktopAsset;
+            using (var script = new StreamReader(typeof(Workbench).Assembly.GetManifestResourceStream("PricePilot.DesktopBridge")))
+                await view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(script.ReadToEnd());
+            if (closing) return;
+            view.CoreWebView2.WebMessageReceived += ApplyWorkspace;
             view.CoreWebView2.NavigationStarting += (sender, args) =>
             {
                 Uri uri;
@@ -155,7 +215,7 @@ internal sealed class Workbench : Form
             };
             view.CoreWebView2.NavigationCompleted += (sender, args) =>
             {
-                if (args.IsSuccess) { status.Hide(); ResizeWorkbench(); view.BringToFront(); view.Focus(); }
+                if (args.IsSuccess) { status.Hide(); if (!overview.Visible) { view.BringToFront(); view.Focus(); } }
                 else if (!closing) { status.Text = "工作台无法打开，请关闭窗口后重试。"; status.Show(); }
             };
             view.Source = new Uri(Origin);

@@ -86,6 +86,7 @@ Section "PricePilot"
   !insertmacro PayloadFiles InstallOne
   SetOutPath "$INSTDIR\build\desktop"
   CreateShortcut "$DESKTOP\PricePilot 价有据.lnk" "$INSTDIR\build\desktop\PricePilot.exe"
+  CreateShortcut "$SMPROGRAMS\PricePilot 价有据.lnk" "$INSTDIR\build\desktop\PricePilot.exe"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "PricePilot 价有据"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
@@ -100,6 +101,7 @@ Section "Uninstall"
   SetShellVarContext current
   !insertmacro PayloadFiles RemoveOne
   Delete "$DESKTOP\PricePilot 价有据.lnk"
+  Delete "$SMPROGRAMS\PricePilot 价有据.lnk"
   Delete "$INSTDIR\Uninstall.exe"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
   RMDir "$INSTDIR\build\desktop"

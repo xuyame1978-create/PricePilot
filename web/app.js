@@ -254,8 +254,9 @@ function render(dest) {
     else a.removeAttribute('aria-current');
   });
   if (modal.open) modal.close();
+  const overview = page === 'overview' ? storeOverviewData() : null;
   main.innerHTML = garmentPages.includes(page) ? garmentPage(page,p) :
-    page === 'overview' ? storeOverview() :
+    page === 'overview' ? storeOverview(overview) :
     ['price-compare','price-api'].includes(page) ? '<p role="status">正在读取比价接口设置…</p>' :
     page === 'home'
       ? articleInput()
@@ -269,6 +270,7 @@ function render(dest) {
               ? compare(p)
               : review(p);
   main.className = 'page-' + page;
+  if (window.pricePilotDesktop) window.pricePilotDesktop.showPage(page,nav,overview);
   if (page === 'price-compare' || page === 'price-api') loadComparisonPage(page);
   if(page==='home')checkAdvisorModel();
   if(page === 'garment-quotes' && pendingGarmentSearch && p?.id === pendingGarmentSearch) {

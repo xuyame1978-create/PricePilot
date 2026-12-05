@@ -1,6 +1,6 @@
 'use strict';
 let overviewStore = '', overviewPeriod = 'all';
-function storeOverview() {
+function storeOverviewData() {
   const products = [...db.products, ...(db.trash || [])];
   const groups = products.map(p => ({p, rows:(p.records || []).filter(r => !r.demo)}));
   const stores = [...new Set(groups.flatMap(g => g.rows.map(r => r.store)))].sort();
@@ -21,20 +21,33 @@ function storeOverview() {
   const totals = summarize(shown.flatMap(g=>g.rows));
   const money = v => '¥' + cash(v);
   const contrib = s => s.missing ? '待补成本' : money(s.contribution);
-  const metric = (label, value, note) => `<div class="store-metric"><span>${label}</span><strong>${value}</strong><small>${note}</small></div>`;
-  const measures = metric('实收金额',totals.count ? money(totals.net) : '—','商品净销售额') +
-    metric('售出件数',totals.count ? totals.units + ' 件' : '—','按收银记录的售出件数') +
-    metric('销售贡献',totals.count ? contrib(totals) : '—',totals.missing ? `${totals.missing} 条记录缺少成本` : '实收减已售变动成本') +
-    metric('有记录的商品',totals.count ? shown.length + ' 款' : '—',`${totals.count} 条实际销售记录`);
+  const metrics = [
+    ['实收金额',totals.count ? money(totals.net) : '—','商品净销售额'],
+    ['售出件数',totals.count ? totals.units + ' 件' : '—','按收银记录的售出件数'],
+    ['销售贡献',totals.count ? contrib(totals) : '—',totals.missing ? `${totals.missing} 条记录缺少成本` : '实收减已售变动成本'],
+    ['有记录的商品',totals.count ? shown.length + ' 款' : '—',`${totals.count} 条实际销售记录`]
+  ];
   const stats = shown.map(g => ({p:g.p,s:summarize(g.rows)})).sort((a,b)=>b.s.net-a.s.net);
-  const rows = stats.map(({p,s}) => `<tr><td><b>${esc(p.name)}</b></td><td>${s.units}</td><td>${money(s.net)}</td><td>${s.units ? money(s.net/s.units) : '—'}</td><td>${contrib(s)}</td><td>${db.products.includes(p) ? `<button class="text" data-act="overview-records" data-id="${esc(p.id)}">看记录</button>` : '定价已删除'}</td></tr>`).join('');
+  const active = new Set(db.products.map(p=>p.id));
+  const items = stats.map(({p,s}) => ({id:p.id,name:p.name,units:String(s.units),net:money(s.net),
+    average:s.units ? money(s.net/s.units) : '—',contribution:contrib(s),archived:!active.has(p.id)}));
+  const hasSales = groups.some(g=>g.rows.length);
+  return {stores,store:overviewStore,period:overviewPeriod,metrics,items,hasProducts:db.products.length>0,
+    emptyTitle:hasSales?'当前筛选范围内没有销售记录':'还没有实际销售记录',
+    emptyHint:hasSales?'可切换门店或统计时间查看。':'从试卖记录手动记一笔，或导入本店收银表。',
+    note:'统计本机账本的实际销售，含已删除定价保留的销售记录。销售贡献尚未扣除报损和固定开支。'};
+}
+function storeOverview(data = storeOverviewData()) {
+  const {stores, metrics, items} = data;
+  const measures = metrics.map(([label,value,note]) => `<div class="store-metric"><span>${esc(label)}</span><strong>${esc(value)}</strong><small>${esc(note)}</small></div>`).join('');
+  const rows = items.map(r => `<tr><td><b>${esc(r.name)}</b></td><td>${esc(r.units)}</td><td>${esc(r.net)}</td><td>${esc(r.average)}</td><td>${esc(r.contribution)}</td><td>${!r.archived ? `<button class="text" data-act="overview-records" data-id="${esc(r.id)}">看记录</button>` : '定价已删除'}</td></tr>`).join('');
   return `<section class="store-page"><div class="store-head"><div><h1>店铺经营总览</h1><p>查看各商品的实际销售与贡献。</p></div><div class="store-links"><a class="secondary link-btn" href="#home">新品定价</a><a class="primary link-btn" href="#price-compare">商品比价 →</a></div></div>
     <div class="store-filters"><label>门店 <select id="overview-store"><option value="">全部门店</option>${stores.map(s=>`<option ${s===overviewStore?'selected':''}>${esc(s)}</option>`).join('')}</select></label>
     <label>统计时间 <select id="overview-period">${[['all','全部日期'],['7','近 7 天'],['30','近 30 天']].map(([val,name])=>`<option value="${val}" ${val===overviewPeriod?'selected':''}>${name}</option>`).join('')}</select></label></div>
     <div class="store-metrics">${measures}</div><section class="store-sheet"><h2>商品经营明细</h2>
     ${rows ? `<div class="table-wrap"><table><thead><tr><th>商品</th><th>售出件数</th><th>实收金额</th><th>实收均价</th><th>销售贡献</th><th>记录</th></tr></thead><tbody>${rows}</tbody></table></div>` :
-    `<div class="store-empty"><strong>${groups.some(g=>g.rows.length) ? '当前筛选范围内没有销售记录' : '还没有实际销售记录'}</strong><p>${groups.some(g=>g.rows.length) ? '可切换门店或统计时间查看。' : '从试卖记录手动记一笔，或导入本店收银表。'}</p><a href="${db.products.length ? '#review' : '#home'}">${db.products.length ? '去记录试卖' : '录入第一件商品'} →</a></div>`}
-    <p class="footnote">统计本机账本的实际销售，含已删除定价保留的销售记录。销售贡献尚未扣除报损和固定开支。</p></section></section>`;
+    `<div class="store-empty"><strong>${esc(data.emptyTitle)}</strong><p>${esc(data.emptyHint)}</p><a href="${data.hasProducts ? '#review' : '#home'}">${data.hasProducts ? '去记录试卖' : '录入第一件商品'} →</a></div>`}
+    <p class="footnote">${esc(data.note)}</p></section></section>`;
 }
 
 const compareState = {settings:null, terms:['',''], groups:[], busy:false};
