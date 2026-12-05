@@ -131,10 +131,19 @@ const Finance=(()=>{
         if(payback==null && previous<0 && balance>=0)payback=index-previous/flow;
       });
     }
-    const recovery=sum(['depositBack','terminal']);
+    const recovery=sum(['depositBack','terminal']),lease=get('lease');
+    const cashTarget=margin>0 && overhead!=null?overhead/margin:null;
+    const economicTarget=cashTarget!=null && labor!=null && dep!=null?(overhead+labor+dep)/margin:null;
+    const unitMargin=a.costMode==='unit' && margin>0?get('avg')*margin:null;
     return {revenue,contribution,overhead,margin,labor,dep,cash,economic,initial,balance,payback,recovery,
-      cashFloor:margin>0 && overhead!=null?Math.ceil(overhead/margin-1e-8):null,
-      economicFloor:margin>0 && overhead!=null && labor!=null && dep!=null?Math.ceil((overhead+labor+dep)/margin-1e-8):null};
+      cashFloor:cashTarget==null?null:Math.ceil(cashTarget-1e-8),
+      economicFloor:economicTarget==null?null:Math.ceil(economicTarget-1e-8),
+      cashSafety:cashTarget!=null && revenue>0?1-cashTarget/revenue:null,
+      economicSafety:economicTarget!=null && revenue>0?1-economicTarget/revenue:null,
+      cashUnits:unitMargin && cashTarget!=null?Math.ceil(overhead/unitMargin-1e-10):null,
+      economicUnits:unitMargin && economicTarget!=null?Math.ceil((overhead+labor+dep)/unitMargin-1e-10):null,
+      recoveryTarget:cashTarget!=null && labor!=null && initial!=null && recovery!=null && recovery<=initial && lease>0
+        ?Math.ceil((overhead+labor+(initial-recovery)/lease)/margin-1e-8):null};
   }
   return {sections,fields,monthly,representative,fixed,assets,capital,numeric,ledger,flows,calculate};
 })();

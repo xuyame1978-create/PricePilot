@@ -31,7 +31,7 @@ function interviewFields(c){
 function interviewField(c,k){
   const f=Finance.fields[k], whole=['days','months','duration'].includes(f.kind);
   const max={days:31,hours:24,rate:99.99,months:1200,duration:1200}[f.kind]||1e10;
-  return `<label class="fi-field"><span>${esc(f.label)}</span><small>${esc(f.hint)}</small><span class="fi-number"><input type="number" name="${k}" value="${esc(c.a[k]??'')}" min="${f.kind==='signed'?-1e10:f.kind==='months'?1:0}" max="${max}" step="${whole?'1':'0.01'}" placeholder="待填写" aria-label="${esc(f.label)}"><em>${f.unit}</em></span></label>`;
+  return `<label class="fi-field"><span>${esc(f.label)}</span><small>${esc(f.hint)}</small>${c.entry.sources?.[k]?`<small class="fi-source">来自 ${esc(c.entry.sources[k].file)} · ${esc(c.entry.sources[k].detail)}</small>`:''}<span class="fi-number"><input type="number" name="${k}" value="${esc(c.a[k]??'')}" min="${f.kind==='signed'?-1e10:f.kind==='months'?1:0}" max="${max}" step="${whole?'1':'0.01'}" placeholder="待填写" aria-label="${esc(f.label)}"><em>${f.unit}</em></span></label>`;
 }
 function interviewChoice(name,label,value,opts){
   return `<label class="fi-choice">${label}<select name="${name}">${opts.map(([v,s])=>`<option value="${v}" ${v===value?'selected':''}>${s}</option>`).join('')}</select></label>`;
@@ -47,12 +47,15 @@ function interviewResult(c){
   if(r.labor==null)missing.push([3,'核对劳动投入']);
   if(r.dep==null)missing.push([4,'核对资产折旧']);
   const basis=c.a.costMode==='unit'?'按代表商品的贡献率推算全店':'按所选门店、月份及已确认成本核算';
-  return `<h2>本月盈亏</h2><p>${esc(c.month)} · ${esc(c.store||'全部门店合计')}</p>
+  return `<p class="fi-io">输出 · 自动测算</p><h2>本月盈亏</h2><p>${esc(c.month)} · ${esc(c.store||'全部门店合计')}</p>
     <div class="fi-total"><span>经营结余（现金成本口径）</span>${amount(r.cash,'fi-cash')}<small>销售贡献减固定经营开支</small></div>
     <div class="fi-total"><span>计入老板劳动和折旧后</span>${amount(r.economic,'fi-economic')}<small>${c.a.ownerMode==='exclude'?'已选择暂不计老板劳动，仅扣折旧':'扣除尚未计入的老板劳动和本月折旧'}</small></div>
     <p class="fi-basis">${basis}。经营结余与银行账户余额可能不同。</p>
     ${missing.length?`<div class="fi-needed">${missing.map(([s,l])=>`<button type="button" data-act="fi-step" data-step="${s}">${l} →</button>`).join('')}</div>`:''}
     <details><summary>查看计算依据和保本线</summary><dl>${[['净销售额',r.revenue],['减去变动成本后的贡献',r.contribution],['固定经营开支',r.overhead],['老板劳动补计',r.labor],['本月折旧',r.dep],['现金成本口径保本销售额',r.cashFloor],['经济成本口径保本销售额',r.economicFloor]].map(([k,n])=>`<div><dt>${k}</dt><dd>${interviewValue(n)}</dd></div>`).join('')}</dl>
+    <p>销售安全边际（当前销售额高出保本线的比例）：现金口径 ${r.cashSafety==null?'待核对':boardNumber.format(100*r.cashSafety)+'%'}，经济口径 ${r.economicSafety==null?'待核对':boardNumber.format(100*r.economicSafety)+'%'}。</p>
+    ${r.cashUnits!=null?`<p>代表商品保本销量：现金口径至少 ${r.cashUnits} 份，经济口径 ${r.economicUnits==null?'待核对':'至少 '+r.economicUnits+' 份'}。</p>`:''}
+    ${r.recoveryTarget!=null?`<p>按剩余租期收回净开店投入，每月销售额需达 ${boardMoney(r.recoveryTarget)}（计老板劳动，投资额中已有的资产不再重复扣折旧）。</p>`:''}
     <p>${r.margin!=null&&r.margin<=0?'当前销售贡献率不为正，增加销售额无法覆盖额外的固定开支。':'保本销售额按本月贡献率和费用结构测算。'}</p></details>
     <a href="#overview">查看账本经营总览 →</a>`;
 }
@@ -84,8 +87,12 @@ function interviewPage(){
   const c=interviewContext(),s=c.entry.step,keys=interviewFields(c);
   const heading=s===0 && c.month===new Date(new Date().getFullYear(),new Date().getMonth()-1,1).toLocaleDateString('sv-SE').slice(0,7)?'上个月，你的店实际卖了多少钱？':financeTopics[s][0];
   return `<section class="fi-page"><header class="fi-heading"><div><p>门店经营访谈</p><h1>${heading}</h1></div><button class="secondary" data-act="fi-scope">${esc(c.month)} · ${esc(c.store||'全部门店')} ▾</button></header>
+    <section class="fi-guide" aria-label="首次使用指引"><h2>算清这家店一个月赚多少，以及销售额要达到多少才能保本</h2>
+    <ol><li><b>1　准备经营数据</b><span>有销售或费用表，直接导入；没有表也能继续访谈。</span><button type="button" class="primary" data-act="wb-start">导入经营 Excel</button></li>
+    <li><b>2　核对并补充</b><span>确认月份、门店和各项成本，只补表里缺少的数字。</span><button type="button" class="text" data-act="fi-next-missing">进入七步访谈 →</button></li>
+    <li><b>3　查看盈亏</b><span>对照经营结余、计入老板工时后的收益和保本线。</span><button type="button" class="text" data-act="fi-result">查看测算结果 →</button></li></ol></section>
     <nav class="fi-steps" aria-label="经营访谈问题">${Finance.sections.map((label,i)=>`<button data-act="fi-step" data-step="${i}" ${s===i?'aria-current="step"':''}>${i+1}. ${label}</button>`).join('')}</nav>
-    <div class="fi-layout"><section class="fi-card"><p class="fi-intro">${financeTopics[s][1]}</p>
+    <div class="fi-layout"><section class="fi-card"><p class="fi-io">输入 · ${Finance.sections[s]}</p><p class="fi-intro">${financeTopics[s][1]}</p>
     <p id="fi-feedback" class="error" role="status"></p><div id="fi-answers">${interviewModes(c)}<div class="fi-grid">${keys.map(k=>interviewField(c,k)).join('')}</div>${s===6?interviewRecovery(c):''}</div>
     ${(s===1&&c.a.costMode!=='unit'&&c.a.costMode!=='ledger'||s===2||s===5)?'<button class="text fi-zero" data-act="fi-zero">确认本组其余未填金额均为 0</button>':''}
     ${keys.length?`<details class="fi-ai"><summary>用自己的话回答，让 AI 帮我填</summary><p>只把下面这段回答和本组问题发给已配置的模型。识别后由你核对。</p><textarea id="fi-speech" maxlength="2400" rows="3" aria-label="本组问题的文字回答">${esc(c.entry.notes?.[s]||'')}</textarea><button class="secondary" data-act="fi-read">识别这段回答</button><p id="fi-ai-status" role="status"></p></details>`:''}
@@ -131,6 +138,8 @@ function financeInput(el){
   }
   if(!(Object.hasOwn(Finance.fields,key)||key==='flows'))return;
   c.a[key]=el.value;
+  if(c.entry.sources)delete c.entry.sources[key];
+  el.closest('.fi-field')?.querySelector('.fi-source')?.remove();
   financeRefresh(c);
   saveInterviewInput();
 }
@@ -142,6 +151,11 @@ async function financeChange(el){
 }
 async function financeAction(action,el){
   const c=interviewContext();
+  if(action==='fi-next-missing'){
+    const r=Finance.calculate(c.a,c.book);
+    const next=[r.revenue,r.contribution,r.overhead,r.labor,r.dep].findIndex(v=>v==null);
+    c.entry.step=next<0?0:next;render('interview');$('.fi-card').scrollIntoView({block:'start'});await persist();return;
+  }
   if(action==='fi-scope'){
     const stores=new Set([...db.products,...(db.trash||[])].flatMap(p=>(p.records||[]).filter(r=>!r.demo).map(r=>r.store)));
     Object.keys(c.root.cases).forEach(key=>stores.add(JSON.parse(key)[1]));
@@ -183,7 +197,7 @@ async function financeSubmit(form,v){
     c.root.month=v.month;c.root.store=v.store.trim();
   }else{
     if(c.key!==form.dataset.key||c.entry.step!==Number(form.dataset.step))throw Error('访谈已切换，请重新识别。');
-    for(const k of interviewFields(c))if(Object.hasOwn(v,k)&&Finance.numeric(k,v[k])!=null)c.a[k]=v[k];
+    for(const k of interviewFields(c))if(Object.hasOwn(v,k)&&Finance.numeric(k,v[k])!=null){c.a[k]=v[k];if(c.entry.sources)delete c.entry.sources[k];}
   }
   render('interview');await persist();
 }

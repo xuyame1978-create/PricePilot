@@ -3,6 +3,7 @@ const $ = (s) => document.querySelector(s);
 const main = $('#app'),
   modal = $('#modal'),
   content = $('#modal-content');
+modal.addEventListener('close',()=>{if(!modal.open)workbookDraft=null;});
 const { cash, compact } = PP;
 const esc = (value) =>
   String(value ?? '').replace(
@@ -282,6 +283,8 @@ function refreshResult(p) {
   main.querySelector('.error').textContent = '';
 }
 async function act(action, el) {
+  if(action==='wb-start')return workbookStart();
+  if(action==='wb-apply')return workbookApply();
   if(action.startsWith('fi-'))return financeAction(action,el);
   if(action.startsWith('profit-'))return profitAction(action);
   if(action.startsWith('competition-'))return competitionAction(action,el);
@@ -479,6 +482,8 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', async (e) => {
   try {
+    if(modal.open && e.target.id==='wb-file'){await workbookLoad(e.target);return;}
+    if(modal.open && e.target.closest('.wb-preview')){workbookChange(e.target);return;}
     if (modal.open && e.target.id === 'file') {
       const f = e.target.files[0];
       if (f) {

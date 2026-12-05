@@ -1401,6 +1401,23 @@ form > .wide {
 @media(max-width:580px){.profit-summary {grid-template-columns:repeat(2,minmax(0,1fr))}.profit-picker {width:100%}.profit-plot {height:150px}.profit-best {padding:12px}.profit-box {padding:14px}}
 .photo-translation-status {display:inline-block;margin-left:8px}
 .fi-page {max-width:1160px;margin:12px auto 48px}
+.fi-guide {margin:18px 0;background:var(--white);border:1px solid var(--line);border-radius:14px;padding:18px 22px}
+.fi-guide h2 {color:var(--green);font-size:1.15rem;margin:0 0 12px}
+.fi-guide ol {padding:0;margin:0;display:grid;grid-template-columns:repeat(3,1fr);gap:20px;list-style:none}
+.fi-guide li {display:grid;gap:5px;align-content:start;justify-items:start;min-width:0}
+.fi-guide li span,.wb-preview p,.wb-preview li,.wb-start p {font-size:.9rem;line-height:1.55}
+.fi-guide li b,.fi-guide .text,.fi-source {color:var(--green)}
+.fi-guide .primary {padding:7px 12px;margin-top:5px}.fi-guide .text {text-align:left;padding:8px 0}
+.fi-page .fi-io {font-size:.84rem;color:var(--green);margin:0 0 8px;font-weight:650}
+.wb-start .file {display:inline-flex;cursor:pointer}.wb-start input[type=file] {max-width:100%}
+dialog:has(.wb-preview) {width:min(94vw,860px)}
+.wb-scope,.wb-mapping {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:8px 16px;margin-bottom:12px}
+.wb-mapping {margin:12px 0}.wb-scope label,.wb-mapping label {display:grid;gap:4px;align-content:start;font-size:.9rem}
+.wb-scope .wb-check {display:flex;align-items:center;align-self:center}
+.wb-preview select,.wb-preview input:not([type=checkbox]) {width:100%;min-width:0;padding:8px;border:1px solid var(--line);border-radius:6px}
+.wb-preview details {margin:8px 0}.wb-preview h3 {font-size:1.1rem}.wb-table {overflow-x:auto}
+.wb-preview table {min-width:490px;text-align:left}.wb-preview td,.wb-preview th {padding:6px}
+@media(max-width:660px){.fi-guide ol{grid-template-columns:1fr;gap:12px}.fi-guide li{grid-template-columns:1fr auto;align-items:center}.fi-guide li span{grid-column:1}.fi-guide li button{grid-column:2;grid-row:1/3}.fi-guide{padding:14px}}
 .fi-heading {display:flex;align-items:center;justify-content:space-between;gap:18px;background:none;border:0}
 .fi-heading p {color:var(--green);font-weight:650;margin:0 0 8px}
 .fi-heading h1 {font-size:clamp(1.55rem,3.4vw,2.5rem);line-height:1.3;margin:0;color:var(--green)}
