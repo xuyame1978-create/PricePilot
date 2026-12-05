@@ -156,7 +156,8 @@ async function financeAction(action,el){
     for(const k of interviewFields(c))if(Finance.fields[k].kind==='money' && (c.a[k]==null||c.a[k]===''))c.a[k]='0';
   }else if(action==='fi-ledger' && c.book.count){
     c.a.revenueMode='ledger';c.a.ledgerStamp=c.book.stamp;
-    if(!c.book.missing&&!c.a.costMode)c.a.costMode='ledger';
+    const hasMonthlyAnswers=Finance.monthly.some(k=>c.a[k]!=null && c.a[k]!=='');
+    if(!c.book.missing&&!c.a.costMode&&!hasMonthlyAnswers)c.a.costMode='ledger';
   }else if(action==='fi-manual'){
     c.a.revenueMode='manual';if(c.a.costMode==='ledger')c.a.costMode='actual';
   }
