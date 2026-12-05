@@ -95,6 +95,13 @@ const Demand = (() => {
       d.basis=anchor>d.target?'行情参照':'当前成本试算';d.contribution=contribution(d.price);
       if(d.test!=null)d.testContribution=contribution(d.test);
       if(d.scenarios && facts.brief?.quantity && d.options)d.scenarios=math.salesScenarios(facts.brief.quantity,d.options);
+      if(d.retail?.equivalence){
+        const t=d.retail.equivalence,goal=contribution(t.from)*t.units,per=contribution(t.to);
+        const needed=goal>0 && per>0?Math.ceil(goal/per):null,stock=facts.brief?.quantity;
+        d.retail={...d.retail,equivalence:{...t,goal,per,needed,extra:needed==null?null:needed-t.units,
+          within:stock==null?null:needed!=null && needed<=stock}};
+      }
+      if(d.price>100000000){d.price=null;d.contribution=null;d.basis='当前成本与费率超出可试算范围';}
       Object.assign(base,{price:d.price,basis:d.basis,assumed:d.assumed,contribution:d.contribution});
     }
     d.demand=evaluate(p,{cost:d.cost,fee:d.fee,minimum:facts.margin?d.target:0,candidates:d.options?.map(o=>o.price)});

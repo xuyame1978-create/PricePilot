@@ -162,7 +162,7 @@ function saleMeasure(text) {
   const {size}=measures[0];
   return {serving:size.amount+size.unit,unit:measures.find(m=>m.unit)?.unit};
 }
-async function advise(input,readModel,model,search,trialSearch){
+async function advise(input,readModel,model,search,trialSearch,findProduct){
   let facts=factsFrom(input.facts||{}),reply='';
   const message=String(input.message||'').trim();
   if(message.length>8000)throw Error('单次对话最多支持 8000 字，请分两次发送。');
@@ -267,6 +267,16 @@ async function advise(input,readModel,model,search,trialSearch){
     facts=factsFrom(facts);
   }
   if(!facts.product)return {facts,model,reply:facts.cost!==''?'已记下单件已知成本 '+facts.cost+' 元。要给什么商品定价？':reply||'你想给什么商品定价？'};
+  // Use this SKU's confirmed ledger values after parsing the request. User
+  // inputs take precedence, and individual sale records stay on the device.
+  if(findProduct && !facts.brief?.retail?.demo){
+    const owner=await findProduct(facts),prior=owner?.report?.advisor;
+    if(owner && facts.cost==='' && Number.isSafeInteger(owner.cost) && !Object.keys(facts.costParts||{}).length)
+      facts.cost=PP.cash(owner.cost);
+    const savedFee=owner?.garment?.feeBps??owner?.report?.feeBps??(prior?.facts?.fee?prior.decision?.fee:null);
+    if(facts.fee==='' && Number.isSafeInteger(savedFee))facts.fee=PP.cash(savedFee);
+    if(facts.margin==='' && prior?.facts?.margin)facts.margin=prior.facts.margin;
+  }
   const retail=facts.brief?.retail;
   const supplied=retail?.offers.length || (facts.brief?.prices.length && (facts.brief.peers.length || facts.cost!==''));
   const spec=PP.productSpec(facts.product,facts.serving,facts.hainaTrial);

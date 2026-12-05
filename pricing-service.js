@@ -92,10 +92,11 @@ module.exports = function createService({ request, cloud, read, write, secretAct
     if (action === 'advisor') {
       const reader=ready ? async (instructions,prompt)=>modelText(saved.provider,saved.model,prompt,saved.provider==='openai'?await getKey():'',instructions,true) : null;
       const trialSearch=(spec,facts)=>require('./haina-trial').searchTrial(spec,facts,comparison);
-      const result=await require('./advisor').advise(input,reader,input.direct?'本机定价计算':saved.model,search,trialSearch);
-      if(!result.decision || !readProducts)return result;
       const demand=require('./web/demand');
-      const owner=demand.match(await readProducts(),result.facts,input.productId);
+      let owner;
+      const findProduct=readProducts?async facts=>(owner=demand.match(await readProducts(),facts,input.productId)):null;
+      const result=await require('./advisor').advise(input,reader,input.direct?'本机定价计算':saved.model,search,trialSearch,findProduct);
+      if(!result.decision || !readProducts)return result;
       const updated=demand.apply(result,owner);
       if(updated.decision.demand?.price){
         updated.reply='按本店已试售价比较了等长时段的销量和贡献，下一轮可复试平均贡献最高的一档。';

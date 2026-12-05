@@ -157,7 +157,7 @@ function reportReference(p) {
 }
 function singlePricePage(p) {
   return `<div class="article-sheet"><h1>${esc(p.name)}</h1><div class="article-price"><span>已采用的试卖价</span><h2>${compact(p.report.price)} 元 / ${esc(p.report.unit)}</h2>
-  ${p.cost == null ? '' : `<p>单件变动成本 ${fullPrice(p.cost)} · 单件贡献 ${fullPrice(p.report.price - p.cost - Math.round(p.report.price*(p.report.advisor?.decision.fee||0)/10000))}</p>`}</div>
+  ${p.cost == null ? '' : `<p>单件变动成本 ${fullPrice(p.cost)} · 单件贡献 ${fullPrice(p.report.price - p.cost - Math.round(p.report.price*(p.report.advisor?.decision.fee??p.report.feeBps??0)/10000))}</p>`}</div>
   <div class="hero-actions"><a class="primary link-btn" href="#review">记录实际成交</a>${productBoard(p)?boardButton('product-'+p.id):''}${window.pricePilotRequest?'':button('advisor-resume','和 AI 继续定价','secondary')}${button('article-cost', p.cost == null ? '补充成本' : '修改成本', 'secondary')}</div>${productDemandPanel(p)}<details class="article-evidence"><summary>查看报价依据</summary>${reportReference(p)}</details></div>`;
 }
 async function useArticle(v) {
@@ -278,7 +278,7 @@ function demandPanel(study,unit,base,fee,cost,candidates=[]){
   if(!study)return '';
   const fmt=n=>Number(n.toFixed(2)).toLocaleString('zh-CN',{maximumFractionDigits:2});
   const rows=study.groups.map(g=>{
-    const lines=g.levels.map(l=>`<tr><td>${fullPrice(l.price)}</td><td>${l.n}</td><td>${fmt(l.meanUnits)}</td><td>${l.mean==null?'成本待补':fullPrice(Math.round(l.mean))}</td></tr>`).join('');
+    const lines=g.levels.map(l=>`<tr><td>${fullPrice(l.price)}</td><td>${l.n}<small class="footnote">（${esc(l.from)} 至 ${esc(l.to)}）</small></td><td>${fmt(l.meanUnits)}</td><td>${l.mean==null?'成本待补':fullPrice(Math.round(l.mean))}</td></tr>`).join('');
     return `<p><b>${esc(g.store)} · ${esc(g.label)}${g.sku?' · '+esc(g.sku):''}</b>${g.winner?' · 本组建议 '+fullPrice(g.winner):''}</p>
       <div class="table-wrap"><table><thead><tr><th>试卖挂牌价</th><th>完整时段</th><th>平均销量（${esc(unit)}）</th><th>平均时段贡献</th></tr></thead><tbody>${lines}</tbody></table></div>`;
   }).join('');
