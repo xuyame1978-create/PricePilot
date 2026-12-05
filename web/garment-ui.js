@@ -75,8 +75,9 @@ async function saveGarmentProfile(v, next='quotes') {
     db.products.push(p);
   }
   p.name=name;Object.assign(p.garment,values);
-  p.cost = values.purchase == null || values.extra == null ? values.statedTotal : values.purchase+values.extra;
+  p.cost = Garment.trialTerms(p.garment)?.variable??null;
   db.current=p.id;
+  if(productBoard(p))followBoard('product-'+p.id);
   await persist();
   garmentDraft=null;
   if (next==='photo') { quoteLeads=[];startPhotos(p.id);return; }
@@ -226,7 +227,9 @@ async function submitTrial(p,v,intent) {
       quoteIds:intent==='adoptCustom'?[]:ref.selected.slice()});
     p.prices=[price];
   }
-  g.trial=trial;g.updatedAt=stamp();await persist();
+  g.trial=trial;g.updatedAt=stamp();
+  if(productBoard(p))followBoard('product-'+p.id);
+  await persist();
   if(intent==='export'){
     const link=document.createElement('a');
     link.href='/api/garment-export?product='+encodeURIComponent(p.id)+'&revision='+revision;

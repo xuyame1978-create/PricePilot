@@ -18,7 +18,7 @@ const Garment = (() => {
     }).filter(Boolean);
     const fee = /(?:手续费(?:率)?|平台费率|费率)\s*[:为是]?\s*(\d+(?:\.\d{1,2})?)\s*%/.exec(text);
     const labelled = label => new RegExp('(?:'+label+')\\s*[:为是]?\\s*([^,。;，；\\s]{1,40})').exec(ownText)?.[1] || '';
-    return { name: [...new Set(names)].length === 1 ? names[0] : '', quantity: count ? Number(count[1]) : null,
+    return { name: [...new Set(names)].length === 1 ? names[0] : '', quantity: model.readStock(text) ?? (count ? Number(count[1]) : null),
       brand:labelled('品牌(?!知名度|认知|影响力)'),style:labelled('厂家款号|款号'),sku:labelled('本店SKU|本店 SKU'),
       supplier:labelled('供应商|厂家(?!款号)'),spec:labelled('尺码|规格'),attributes:ownText.split(/[，,。;；\n]/)
         .filter(s=>/面料|填充|绒子含量|充绒量/.test(s)).map(s=>s.replace(/^商品采用/,'').trim()).join('，') || labelled('属性'),

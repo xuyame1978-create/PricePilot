@@ -6,8 +6,8 @@ let articleDraft = blankArticle(),
   articleAmount = '',
   articleCost = '';
 function articleInput() {
-  return `${window.pricePilotRequest?'':advisorPanel()}<section class="article-sheet intake"><h1>你卖的是什么产品？</h1>${window.pricePilotRequest ? '' : `<button class="garment-entry" type="button" data-act="garment-new"><strong>服装进货定价</strong><span>描述进货，核对同行价，比较试卖方案 →</span></button><button class="secondary photo-entry" type="button" data-act="photo-new">拍照 / 上传服装资料</button>`}<form id="article-form">
-    ${field('产品名称', 'product', articleDraft.product, { placeholder: '填写本店产品名称' })}
+  return `${advisorPanel()}<section class="article-sheet intake"><h1>你卖的是什么产品？</h1>${window.pricePilotRequest ? '' : `<button class="garment-entry" type="button" data-act="garment-new"><strong>服装进货定价</strong><span>描述进货，核对同行价，比较试卖方案 →</span></button><button class="secondary photo-entry" type="button" data-act="photo-new">拍照 / 上传服装资料</button>`}<form id="article-form">
+    ${field('产品名称', 'product', articleDraft.product, { placeholder: '填写品名，也可粘贴含进货成本的定价问题', maxLength:8000 })}
     ${field('单份规格（容量或重量，选填）', 'serving', articleDraft.serving, { optional: true, placeholder: '例如 700毫升、0.7L 或 500克' })}
     <div id="size-unit" ${bareSize(articleDraft.serving) ? '' : 'hidden'}><label class="field"><span>单份规格的单位</span><select name="numericUnit">${['克','毫升','升','公斤','斤'].map(unit => `<option ${unit === articleDraft.numericUnit ? 'selected' : ''}>${unit}</option>`).join('')}</select></label></div>
     <button class="primary">推荐一个试卖价</button>
@@ -194,6 +194,10 @@ async function saveReportPlan(name,price,cost,ref,p){
   p.cost = cost;
   p.plans.push({ kind: 'report', price, cost, at: stamp(), ...(ref.advisor?{advisor:ref.advisor}:{}) });
   db.current = p.id;
+  if(ref.advisor && db.latestPricing?.decision===ref.advisor.decision){
+    db.latestPricing.sourceId=p.id;db.latestPricing.saved=true;
+  }
+  if(productBoard(p))followBoard('product-'+p.id);
   await persist();
   storeFilter = '';
   return p;

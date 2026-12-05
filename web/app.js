@@ -72,7 +72,7 @@ function issue(error) {
 const errLine = '<div class="error" role="alert"></div>';
 function field(label, name, value = '', opts = {}) {
   const type = opts.type || 'text';
-  return `<label class="field"><span>${label}</span><input name="${name}" type="${type}" value="${esc(value)}" ${type === 'number' ? `min="${opts.min ?? 0}" step="${opts.step || '0.01'}" max="${opts.max || 1000000}"` : 'maxlength="120"'} ${opts.placeholder ? `placeholder="${esc(opts.placeholder)}"` : ''} ${opts.optional ? '' : 'required'}></label>`;
+  return `<label class="field"><span>${label}</span><input name="${name}" type="${type}" value="${esc(value)}" ${type === 'number' ? `min="${opts.min ?? 0}" step="${opts.step || '0.01'}" max="${opts.max || 1000000}"` : `maxlength="${opts.maxLength??120}"`} ${opts.placeholder ? `placeholder="${esc(opts.placeholder)}"` : ''} ${opts.optional ? '' : 'required'}></label>`;
 }
 const amountField = (label, name, value, opts = {}) => field(label, name, value, { type: 'number', ...opts });
 function go(dest) {
@@ -299,7 +299,7 @@ async function act(action, el) {
     case 'advisor-resume': resumePricing(p);break;
     case 'advisor-from-report': resumePricing(null);break;
     case 'advisor-adopt': await adoptAdvisor(el);break;
-    case 'advisor-clear': if(!advisorBusy){conversation=newConversation();advisorError='';chatDraft='';rememberConversation();repaintAdvisor();}break;
+    case 'advisor-clear': if(!advisorBusy){conversation=newConversation();advisorError='';chatDraft='';db.resumeLatestPricing=false;rememberConversation();repaintAdvisor();await persist();}break;
     case 'reload':
       location.reload();
       break;
@@ -511,6 +511,13 @@ document.addEventListener('submit', async (e) => {
     const v = Object.fromEntries(new FormData(form)),
       p = current();
     if (form.id === 'scenario-form') { await saveBoardInput(v);return; }
+    if (form.id === 'board-complete') {
+      const latest=db.latestPricing.facts;
+      const facts={...latest,brief:{...latest.brief}};
+      if(v.stock!=null)facts.brief.quantity=PP.quantity(v.stock,false);
+      if(v.cost!=null){facts.cost=cash(PP.money(v.cost));delete facts.costParts;}
+      await askAdvisor('',facts);return;
+    }
     if (form.id === 'price-api-form') { await saveComparison(form, v, e.submitter?.value === 'test');return; }
     if (form.id === 'compare-search') { await runComparison(v.first,v.second);return; }
     if(form.id==='advisor-chat'){await askAdvisor(v.message);return;}
@@ -520,6 +527,9 @@ document.addEventListener('submit', async (e) => {
     if (form.id==='garment-quote-form') { await saveQuote(p,form,v);return; }
     if (form.id==='garment-trial') { await submitTrial(p,v,e.submitter?.value||'save');return; }
     if (form.id === 'article-form') {
+      if(!articleDraft.productId && !v.text?.trim() && Object.keys(PP.readUnitCosts(v.product)).length){
+        await askAdvisor(v.product);$('#advisor')?.scrollIntoView({block:'start'});return;
+      }
       if (!window.pricePilotRequest && !articleDraft.productId && Garment.isIntake(v.product)) { startGarment(v.product);return; }
       await analyzeArticle(form, v);
       return;
@@ -530,6 +540,7 @@ document.addEventListener('submit', async (e) => {
     }
     if (form.id === 'article-cost-form') {
       p.cost = PP.money(v.cost);
+      if(productBoard(p))followBoard('product-'+p.id);
       if (v.backfill)
         for (const r of p.records) {
           if (r.kind === 'manual' && r.cost == null) {
@@ -601,6 +612,12 @@ window.addEventListener('hashchange', () => {
     if (!res.ok) throw Error(data.error);
     revision = data.rev;
     db = data.data || initial();
+    if(db.resumeLatestPricing && db.latestPricing && !sessionStorage.getItem('pricing-chat-v1')){
+      const last=db.latestPricing;
+      conversation.facts=last.facts;conversation.result=last;conversation.sourceId=last.sourceId||null;
+      conversation.saved=!!last.saved;
+      conversation.messages=[{role:'assistant',model:last.model,text:decisionText(last.decision,last.facts)}];
+    }
     render();
   } catch (e) {
     main.textContent = '无法打开本机工作台。' + e.message;

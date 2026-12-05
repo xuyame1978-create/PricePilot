@@ -3,6 +3,55 @@ const PP=require('./web/model');
 const {searchMarket}=require('./market');
 const {drinkFamily}=require('./drink-menu');
 const numeric=['cost','fee','margin','testPrice'];
+// A model may locate a cost in free-form prose. Accept only a single amount
+// printed in that expense's original clause; arithmetic stays in integer cents.
+function readCostExcerpts(message,items,parts) {
+  const labels={purchase:/拿货|进货|采购|进价|货款|供货商|供应商|厂里/,
+    material:/原料|原材料|材料|食材|料钱/,packaging:/包装|包材/,transport:/运费|运输|物流|快递/,
+    logistics:/包装.{0,6}(?:运费|运输|物流)/,extra:/其他|其它|额外|杂费/,labor:/计件|人工|加工/,
+    total:/总成本|成本合计|成本总计|每(?:件|份|杯|个)成本/};
+  const original=message.normalize('NFKC');
+  const found={};
+  for(const item of Array.isArray(items)?items.slice(0,12):[]){
+    const kind=item?.kind;
+    if(!Object.prototype.hasOwnProperty.call(labels,kind) || parts[kind]!=null || typeof item.quote!=='string')continue;
+    const quote=item.quote.normalize('NFKC').trim(), index=original.indexOf(quote);
+    if(!quote || quote.length>140 || index<0 || !labels[kind].test(quote) || /[，,。;\n]/.test(quote))continue;
+    const before=original.slice(0,index), after=original.slice(index+quote.length);
+    const section=before.split(/[。;\n]/).pop()+quote+after.split(/[。;\n]/)[0];
+    if(/同行|竞品|别家|对手|相似款|固定|整批|合计货款|每批|一箱|每箱|假设|假如|比如|售价|标价|已含|包括|其中|不是/.test(section))continue;
+    if(/%|\/\s*(?:箱|批|公斤|斤|千克)|每(?:斤|箱|公斤|千克)/.test(quote) || (kind!=='total' && /合计|一共/.test(quote)))continue;
+    if(!/(?:单(?:件|价|份|杯)|每[件份杯个瓶袋盒]|一[件份杯个瓶袋盒]|\/[件份杯个瓶袋盒])/.test(quote))continue;
+    const number=quote.match(/\d+(?:\.\d+)?/g);
+    if(number?.length!==1 || !/\d(?:\.\d+)?\s*(?:元|块)|[¥￥]\s*\d/.test(quote) || !/^\d+(?:\.\d{1,2})?$/.test(number[0]))continue;
+    if(Number(number[0])>1000000)continue;
+    const cents=PP.money(number[0]);
+    if(Object.prototype.hasOwnProperty.call(found,kind) && found[kind]!==cents)found[kind]=null;
+    else found[kind]=cents;
+  }
+  for(const [kind,cents] of Object.entries(found))if(cents!=null)parts[kind]=cents;
+}
+function mergeCosts(facts,local,message) {
+  const prior=facts.costParts || (facts.cost!==''?{total:PP.money(facts.cost)}:{});
+  if(local.total!=null && Object.keys(local).length===1 && PP.costSummary(prior).total!==local.total)return local;
+  const parts={...prior,...local};
+  if(local.logistics!=null){delete parts.packaging;delete parts.transport;}
+  else if(prior.logistics!=null && (local.packaging!=null || local.transport!=null)){
+    if(local.packaging==null || local.transport==null)throw Error('上次记的是包装和运输的合计，请说一下新的包装运输合计，或分别给出两项金额。');
+    delete parts.logistics;
+  }
+  if(local.total==null && prior.total!=null){
+    const previous=PP.costSummary({...prior,total:null}).total;
+    const subtotal=PP.costSummary({...parts,total:null}).total;
+    if(previous!=null && subtotal!=null)parts.total=prior.total+subtotal-previous;
+    else if(Object.keys(prior).length===1){
+      if(/另(?:外)?(?:加|增加|收)|还要加|要再加/.test(message))parts.total=prior.total+(subtotal??PP.costSummary(local).extra??0);
+      else if(subtotal!=null && PP.costSummary(local).extra!=null)delete parts.total;
+      else if(subtotal==null)throw Error('上次只记录了单件合计。这笔费用已含在合计里，还是要另加？可以回复新的单件成本合计。');
+    }
+  }
+  return parts;
+}
 function applyOptions(decision,facts) {
   const brief=facts.brief;
   if (!brief?.prices.length || decision.cost==null) return decision;
@@ -39,7 +88,7 @@ function factsFrom(value={}){
     }
   }
   if(facts.product)PP.productSpec(facts.product,facts.serving);
-  if(value.costParts) facts.costParts=Object.fromEntries(Object.entries(value.costParts).filter(([k,v])=>['purchase','packaging','transport','logistics','extra','total'].includes(k) && Number.isSafeInteger(v) && v>=0 && v<=100000000));
+  if(value.costParts) facts.costParts=Object.fromEntries(Object.entries(value.costParts).filter(([k,v])=>Object.hasOwnProperty.call(PP.costLabels,k) && Number.isSafeInteger(v) && v>=0 && v<=100000000));
   if(value.brief) facts.brief=briefFrom(value.brief);
   return facts;
 }
@@ -97,24 +146,43 @@ async function advise(input,readModel,model,search){
     if(!message)throw Error('请先写下你的问题。');
     const Garment=require('./web/garment');
     const intake=Garment.isIntake(message)?Garment.parseIntake(message):null;
+    const normalized=message.normalize('NFKC').replace(/\*\*|\\/g,'');
     const local=PP.readUnitCosts(message), options=PP.pricingOptions(message);
-    const hasCosts=Object.keys(local).length>0;
+    const stock=PP.readStock(message);
+    const test=/(?:试卖价|试算售价|试算价|自定售价|售价改|改卖|改价|如果卖|如果售价|试卖|卖到|卖)\s*(?:调整为|改为|改成|定为|为|是|成|到|:)?\s*[¥￥]?\s*(\d+(?:\.\d{1,2})?)\s*(?:元|块)(?!\s*\/\s*(?:批|箱))/.exec(normalized);
+    const ownTest=test && !options.prices.length && !/竞品|同行|对手|相似款/.test(normalized.slice(Math.max(0,test.index-20),test.index)) ? test[1] : '';
+    const rateUpdate=/(?:手续费(?:率)?|平台费(?:率)?|扣点|费率|目标(?:贡献|毛利|利润)率)\s*(?:改为|改成|调整为|为|是|:)?\s*\d+(?:\.\d{1,2})?\s*%/.test(normalized);
     const history=(Array.isArray(input.history)?input.history:[]).slice(-8).map(t=>({role:t.role==='user'?'user':'assistant',text:String(t.text||'').slice(0,800)}));
+    const bareCost=/^(?:是|合计|一共)?\s*[¥￥]?\s*(\d+(?:\.\d{1,2})?)\s*(?:元|块)?\s*(?:\/\s*[件杯份个])?[。!！]?$/.exec(normalized);
+    const last=history[history.length-1];
+    if(bareCost && facts.product && facts.cost==='' && last?.role==='assistant'){
+      if(last.text.includes('进货价或原料成本是多少元'))local.purchase=PP.money(bareCost[1]);
+      else if(/成本合计多少元|变动成本.*多少元/.test(last.text))local.total=PP.money(bareCost[1]);
+    }
+    const hasCosts=Object.keys(local).length>0;
+    const reprice=facts.cost!=='' && /(?:重新|继续|现在|直接|请|帮我|给我).{0,10}(?:定价|报价|推荐.{0,3}价)|卖多少钱/.test(message);
+    const hasUpdate=hasCosts || options.prices.length || stock!=null || ownTest || rateUpdate || reprice;
     const previous=String(input.previous||'').slice(0,1400);
     let d;
     try {
       if(!readModel)throw Error('尚未启用对话模型');
-      const raw=await readModel(policy+' 进货价、拿货价均为单件进货成本，包装运输和其他变动成本分别记录，固定成本未知不妨碍试算。服装充绒量不是整件商品规格。',JSON.stringify({facts,history,previous,message}));
+      const raw=await readModel(policy+' 对本轮本店的单件支出，在 JSON 中附 costItems 数组，每项用 kind（purchase/material/packaging/transport/logistics/extra/labor/total）和 quote（本轮原文里含费用名称、单件语境和金额的连续原句）。总成本仅摘明确给出的合计，不能把分项当合计。固定开支、竞品或整批金额不纳入。固定成本未知仍可按已知费用试卖。服装充绒量不是整件商品规格。',JSON.stringify({facts,history,previous,message}));
       d=JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi,''));
       if(!d||!['price','talk'].includes(d.action))throw Error('模型结果格式不完整');
     } catch(e) {
-      if(!hasCosts && !options.prices.length)throw Error(readModel?e.message:'请点「模型接入」启用模型后发送，或使用商品查价。');
+      if(!hasUpdate)throw Error(readModel?e.message:'请点「模型接入」启用模型后发送，或使用商品查价。');
       d={action:'price'};model='本机定价计算';modelWarning='本轮使用本机规则识别已填写的进货与费用。';
     }
+    readCostExcerpts(message,d.costItems,local);
+    const hasGroundedCosts=Object.keys(local).length>0;
     reply=String(d.reply||'').trim().slice(0,1800);
-    if(d.action==='talk' && !hasCosts && !options.prices.length)return {reply:reply||'想了解价格依据，还是比较一个新的售价？',facts,model};
-    const product=intake?.name || (typeof d.product==='string' && message.includes(d.product.trim()) ? d.product.trim():'');
-    if(product && product!==facts.product && !(hasCosts && facts.product.endsWith(product) && !/换(?:一|成)|另一款/.test(message)))
+    if(d.action==='talk' && !hasGroundedCosts && !hasUpdate)return {reply:reply||'想了解价格依据，还是比较一个新的售价？',facts,model};
+    const named=/(?:品名|商品名(?:称)?|产品名(?:称)?)\s*[:为是]\s*([^，,。;；\n|]{1,50})/.exec(normalized) ||
+      /(?:给|为)(?:一款)?(?:新品)?([^，,。;；\n]{1,40}?)(?:制定销售价格|制定售价|定价)/.exec(normalized);
+    const modelProduct=typeof d.product==='string'?d.product.trim():'';
+    const namedProduct=named && !/^(?:我|它|这款|这个|刚才|上述|上面|重新|直接)/.test(named[1].trim())?named[1].trim():'';
+    const product=intake?.name || namedProduct || (modelProduct && message.includes(modelProduct) && !/成本|包装费|进货价|运费|库存|售价|^(?:我|它|这款|产品|商品)$/.test(modelProduct)?modelProduct:'');
+    if(product && product!==facts.product && !(hasGroundedCosts && facts.product.endsWith(product) && !/换(?:一|成)|另一款/.test(message)))
       facts=factsFrom(facts.product?{product}:{...facts,product});
     if(!intake && d.serving && typeof d.serving==='string'){
       const match=String(d.serving).match(/\d+(?:\.\d+)?/);
@@ -125,27 +193,25 @@ async function advise(input,readModel,model,search){
       if(k==='cost' || (k==='testPrice' && options.prices.length))continue;
       if(k==='fee'||k==='margin'){
         const label=k==='fee'?'手续费(?:率)?|平台费(?:率)?|扣点|费率':'目标(?:贡献|毛利|利润)率';
-        const m=new RegExp('(?:'+label+')\\s*(?:为|是|改为|[:：])?\\s*(\\d+(?:\\.\\d{1,2})?)\\s*%').exec(message.normalize('NFKC'));
+        const m=new RegExp('(?:'+label+')\\s*(?:为|是|改为|改成|调整为|[:：])?\\s*(\\d+(?:\\.\\d{1,2})?)\\s*%').exec(normalized);
         if(m)facts[k]=m[1];
         continue;
       }
-      if(d[k]!=null&&d[k]!=='' && supplied.includes(Number(d[k])))facts[k]=String(d[k]);
+      if(ownTest)facts.testPrice=ownTest;
+      else if(d[k]!=null&&d[k]!=='' && supplied.includes(Number(d[k])) && /试卖|试算|售价|卖到|卖价/.test(message) && !/竞品|同行|对手/.test(message))facts[k]=String(d[k]);
     }
-    if(hasCosts){
-      const parts={...(local.total!=null?{}:facts.costParts||{}),...local};
-      if(local.total==null && parts.purchase!=null)delete parts.total;
+    if(hasGroundedCosts){
+      const parts=mergeCosts(facts,local,normalized);
       const sum=PP.costSummary(parts);
       if(sum.conflict)throw Error('单件成本合计低于已列明细之和，请核对总额是否已包含包装运输。');
       facts.costParts=parts;
       if(sum.total!=null)facts.cost=PP.cash(sum.total);
-    }else if(d.cost!=null && d.cost!=='' && supplied.includes(Number(d.cost)) && /(?:每(?:杯|件|份)|成本|原料).{0,12}(?:花|用|要|成本)/.test(message) && !/固定成本|竞品|售价/.test(message)){
-      facts.cost=String(d.cost);facts.costParts={total:PP.money(facts.cost)};
     }
     if(intake?.feeBps!=null)facts.fee=PP.cash(intake.feeBps);
     const brief=briefFrom(facts.brief);
     if(options.prices.length)brief.prices=options.prices;
     if(options.peers.length)brief.peers=options.peers;
-    if(intake?.quantity)brief.quantity=intake.quantity;
+    if(stock || intake?.quantity)brief.quantity=stock||intake.quantity;
     if(intake?.attributes)brief.attributes=intake.attributes;
     if(intake?.style)brief.style=intake.style;
     if(/价格敏感型|品质偏好型|体验偏好型/.test(message))brief.segments=true;
@@ -160,6 +226,7 @@ async function advise(input,readModel,model,search){
   return {facts,decision,model,warning:[modelWarning,market.warning].filter(Boolean).join(' '),reply:decision.options?
     (decision.basis==='候选价低档试卖'?'先从覆盖成本目标的最低候选价试卖，用实际成交核对更高档位。':'给出的候选价均未达到成本目标，建议先按成本目标试算。'):decision.price?
     (decision.reference?'我按能核对的公开标价给出一个试卖起点。':'我按本店成本算了一个试卖起点。'):
-    '目前没有可核对的零售参照。每份原料、包装等变动成本合计多少元？告诉我这个数，就能继续试算。'};
+    (PP.costSummary(facts.costParts).detail?'已记下'+PP.costSummary(facts.costParts).detail+'。每件的进货价或原料成本是多少元？我会把已知费用加起来。':
+    '目前没有可核对的零售参照。每份原料、包装等变动成本合计多少元？告诉我这个数，就能继续试算。')};
 }
 module.exports={advise,decide,findRows};

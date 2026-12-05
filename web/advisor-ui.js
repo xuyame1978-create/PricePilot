@@ -29,7 +29,7 @@ function optionAnalysis(d,f){
   return parts+`<h3>候选售价</h3><div class="table-wrap"><table><thead><tr><th>单件售价</th><th>单件销售贡献</th></tr></thead><tbody>${rows}</tbody></table></div>
     ${peers?`<details><summary>店主观察到的相似款报价</summary><p>${esc([f.brief.style,f.brief.attributes].filter(Boolean).join(' · '))}</p><ul>${peers}</ul><p>尚未独立核实各店成交价、优惠和销量。充绒量相同仍需核对尺码、蓬松度、做工和品牌。</p></details>`:''}
     ${f.brief.segments?`<details><summary>顾客支付意愿与调价观察</summary><p>以下是试卖假设。价格敏感型更在意同类商品的实际到手价；品质偏好型可能为可核对的用料和做工多付；体验偏好型更看重试穿、版型与售后。各类顾客愿意多付多少仍待实测。</p><p>记录相近时段的客流、试穿、成交、退货与剩余尺码。如果竞品降价、换季库存积压，复核低价档；若顾客认可穿着体验且高价档总贡献更高，再考虑提价。</p></details>`:''}
-    ${f.brief.quantity?boardButton('chat'):''}`;
+    `;
 }
 function decisionCard(result){
   if(!result)return '';
@@ -48,7 +48,7 @@ function decisionCard(result){
     ${d.evidence.map(q=>`<p>${sourceHTML(q)} · ${esc(q.context)}${q.published?' · 发布于 '+esc(q.published):''} · 查询于 ${esc(new Date(q.observedAt).toLocaleDateString('zh-CN'))}</p>`).join('')}
     ${d.cost!=null?`<p>成本目标价 = 单份变动成本 ÷（1 − 手续费率 − 目标贡献率），向上取整到分。${d.target!=null?'本次成本目标价 '+compact(d.target)+' 元。':''}有行情时取参照价与成本目标价中较高的一项。固定成本另计。</p>`:''}
     </details>
-    ${d.price?`<button type="button" class="primary" data-act="advisor-adopt" ${conversation.saved||advisorBusy?'disabled':''}>${conversation.saved?'已存入商品账本':'采用这个试卖价'}</button>`:''}</section>`;
+    ${d.price?`<div class="hero-actions"><button type="button" class="primary" data-act="advisor-adopt" ${conversation.saved||advisorBusy?'disabled':''}>${conversation.saved?'已存入商品账本':'采用这个试卖价'}</button>${boardButton(conversation.saved && conversation.sourceId?'product-'+conversation.sourceId:'chat')}</div>`:''}</section>`;
 }
 function advisorPanel(){
   const f=conversation.facts;
@@ -95,7 +95,8 @@ async function askAdvisor(message,facts,sourceId){
     }
     if(!r.decision && r.facts)conversation.facts=r.facts;
     conversation.messages.push({role:'assistant',model:r.model,text:r.reply+(r.decision?.price?'\n'+decisionText(r.decision,r.facts):'')});
-  }catch(e){advisorError=e.message;chatDraft=direct?'':text;conversation.messages.pop();}
+    if(r.decision?.price)await syncAdvisorBoard(r).catch(issue);
+  }catch(e){advisorError=e.message;chatDraft=direct?'':text;conversation.messages.pop();if(page==='scenarios')issue(e);}
   finally{advisorBusy=false;rememberConversation();repaintAdvisor();}
 }
 function resumePricing(p){

@@ -32,33 +32,59 @@ const PP = (() => {
         contribution:contribution*units,remaining:stock-units}));
     });
   }
-  const costLabels = {purchase:'进货价', logistics:'包装运输', packaging:'包装', transport:'运输', extra:'其他变动成本', total:'单件变动成本合计'};
+  const costLabels = {purchase:'进货价', material:'原料', logistics:'包装运输', packaging:'包装', transport:'运输', labor:'计件人工', extra:'其他变动成本', total:'单件变动成本合计'};
+  const itemUnit='(?:每|单)(?:一)?(?:件|份|杯|个|瓶|盒|袋|套|条|双)';
+  function readStock(value) {
+    const text=String(value||'').normalize('NFKC').replace(/[*\\]/g,'');
+    const own=text.split(/竞品|同行|对手|市场上|相似商品/)[0];
+    const match=/(?:库存(?:数量)?|备货(?:量)?|进货(?:数量|量)?|进了|拿货|到货|采购(?:数量)?|这批|数量)\s*(?:调整为|改为|改成|更新为|一共|共计|一批|了|有|为|是|共|:)?\s*(\d+)\s*(?:件|份|杯|个|瓶|盒|袋|套|条|双)/.exec(own);
+    return match && +match[1]>0 && +match[1]<=100000 ? +match[1] : null;
+  }
   function readUnitCosts(value) {
-    const text = String(value || '').normalize('NFKC').replace(/\\/g,'');
+    const text = String(value || '').normalize('NFKC').replace(/\\|\*\*/g,'')
+      .replace(/\(\s*(?:人民币)?元\s*\/\s*[件份杯个瓶盒袋套条双]\s*\)/g,'')
+      .replace(/\(\s*((?:单|每)[件份杯个瓶盒袋套条双])\s*\)/g,' $1 ')
+      .replace(/\b\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?(?=\s*(?:元|块|\/))/g,s=>s.replace(/,/g,''))
+      .replace(/([^\n])\s*\|\s*(?=[¥￥]?\d)/g,'$1 ');
     const parts = {};
     const tokens = [
-      ['purchase','进货(?:单)?价|拿货(?:单)?价|采购单价|进价|每件拿货|拿货成本|进货成本'],
-      ['logistics','包装(?:和|及|与|、|加)?(?:运输|物流|运费)(?:费|成本)?'],
-      ['packaging','包装(?:费用|成本|费)?'],['transport','运输(?:费用|成本|费)?|物流费|运费'],
-      ['extra','其他(?:每件|单件)?变动成本|其他单件成本'],
-      ['total','(?:每(?:件|份|杯)|单(?:件|份|杯))(?:总)?(?:变动)?成本(?:合计|总计)?|(?:变动成本|单件成本)(?:合计|总计)|成本']
+      ['purchase','(?:进货|拿货|采购|购入|购进)(?:的)?(?:单价|价格|价|成本)|进价|货品成本|商品进价|拿货|'+itemUnit+'(?:进货|采购)'],
+      ['material','(?:原料|原材料|食材|材料)(?:费用|成本|费)'],
+      ['logistics','包装(?:费)?(?:和|及|与|、|加)?(?:运输|物流|运费)(?:费用|成本|费)?'],
+      ['packaging','(?:包装|包材)(?:费用|成本|费)?'],['transport','(?:运输|物流|快递)(?:费用|成本|费)|运费'],
+      ['labor','(?:计件人工|加工|人工)(?:费用|成本|费)'],
+      ['extra','(?:其他|其它|额外)(?:每件|单件|单位)?(?:变动|可变)?(?:费用|成本|开销|费)|杂费'],
+      ['total','(?:'+itemUnit+'|单位)?(?:总)?(?:变动|可变)?成本(?:合计|总计)?']
     ];
+    const amount='[¥￥]?\\s*\\d+(?:\\.\\d{1,2})?(?:\\s*(?:元|块))?';
+    const prefixAmount='\\s*(?:一起|一共|合计|总计|共计|共)?\\s*(?:大约|约为|改为|改成|调整为|更新为|按照|按|为|是|要|:|=)?\\s*(?:'+itemUnit+'\\s*)?(?:[:=为是]\\s*)?';
     let competitor=false;
-    for (const clause of text.split(/[。；;，,\n+]/)) {
+    let afterPurchase=false;
+    for (const raw of text.split(/[。；;，,\n]/)) {
+      // Also read an amount spoken before its label, such as “另有 3 元运费”.
+      let clause=raw.replace(/(?:^|\s|另有|另加|还有)(\s*\d+(?:\.\d{1,2})?\s*(?:元|块))\s*(?:的|是)?\s*(运费|包装费|包材费|杂费|加工费)(?=\s*$)/, ' $2 $1');
+      const purchaseCount=/(?:进货|进了|拿货|采购)\s*(?:了)?\d+\s*[件份杯个瓶盒袋套条双]/.test(clause);
+      if((afterPurchase && /^\s*(?:每|单)[件份杯个瓶盒袋套条双]/.test(clause)) ||
+        (purchaseCount && !/售价|卖|标价|报价|成本|费用|运费/.test(clause))){
+        clause=clause.replace(/((?:每|单)[件份杯个瓶盒袋套条双])\s*(\d+(?:\.\d{1,2})?\s*(?:元|块))(?=\s*(?:进的|拿的|$))/, '$1进货价$2');
+      }
+      afterPurchase=purchaseCount;
       if (/竞品|同行|对手|别家|隔壁|^\s*[A-H](?:款)?\s*(?:售价|报价|标价)/i.test(clause)) competitor=true;
-      if (/本店|我(?:的|们|家|进货)|本款|自家/.test(clause))competitor=false;
+      if (/本店|我(?:的|们|家|进货)|本款|自家|本商品/.test(clause))competitor=false;
       if (competitor) continue;
       if (/竞品|同行|对手|别家|隔壁|整批|全批|每批|这批(?:的)?(?:总|共)|合计货款|采购总|总进货|总拿货|预计|假如|假设/.test(clause)) continue;
       for (const [key,aliases] of tokens) {
-        const pattern = new RegExp('(?:'+aliases+')\\s*(?:改为|改成|调整为|更新为|为|是|[:=])?\\s*[¥￥]?\\s*(\\d+(?:\\.\\d{1,2})?)(?![\\d.%])\\s*(?:元|块)?(?!\\s*(?:/\\s*(?:批|箱)|%))','i');
-        const match = pattern.exec(clause);
-        if (!match) continue;
-        if (/^(?:元|块)?\s*(?:\/\s*(?:批|箱)|%)/.test(clause.slice(match.index+match[0].length))) continue;
-        const prefix=clause.slice(0,match.index);
-        if (/不是|并非|不能按|例如|举例/.test(prefix) || /(?:已含|含有|包括|包含|其中)\s*$/.test(prefix)) continue;
-        if (/固定|房租|进货|拿货|采购|其他|包装|运输|物流|原料|报损|总批/.test(prefix.slice(-5)) && key==='total') continue;
-        if (key==='transport' && /包装(?:和|及|与|加)?$/.test(prefix))continue;
-        parts[key] = money(match[1]);
+        const pattern = new RegExp('(?:'+aliases+')'+prefixAmount+'('+amount+'(?:\\s*[+加]\\s*'+amount+')*)','gi');
+        for(const match of clause.matchAll(pattern)){
+          const rest=clause.slice(match.index+match[0].length).trimStart();
+          if (/^(?:[.\d%×*÷件份杯个瓶盒袋套条双]|\/\s*(?:批|箱|斤|公斤|千克|克|升|毫升|天|月|kg|g|ml|\d)|[-+]\s*\d|至\s*\d|到\s*\d)/i.test(rest))continue;
+          const prefix=clause.slice(0,match.index);
+          if (/不是|并非|不能按|例如|举例/.test(prefix) || /(?:已含|含有|包括|包含|其中|固定)\s*$/.test(prefix)) continue;
+          if (key==='total' && /固定|房租|进货|拿货|采购|其他|其它|额外|包装|运输|物流|材料|原料|食材|人工|加工|报损|总批/.test(prefix.slice(-6))) continue;
+          if (key==='transport' && /包装(?:费)?(?:和|及|与|、|加)?$/.test(prefix))continue;
+          const values=match[1].match(/\d+(?:\.\d+)?/g);
+          parts[key]=values.reduce((s,n)=>s+money(n),0);
+        }
       }
     }
     return parts;
@@ -66,9 +92,9 @@ const PP = (() => {
   function costSummary(parts) {
     const entries=Object.entries(parts || {}).filter(([k,v])=>Object.hasOwnProperty.call(costLabels,k) && Number.isSafeInteger(v) && v>=0);
     const costs=Object.fromEntries(entries);
-    const additions=['extra',...(costs.logistics==null?['packaging','transport']:['logistics'])].filter(k=>costs[k]!=null);
+    const additions=['extra','labor','material',...(costs.logistics==null?['packaging','transport']:['logistics'])].filter(k=>costs[k]!=null);
     const extra=additions.length?additions.reduce((s,k)=>s+costs[k],0):null;
-    const subtotal=costs.purchase==null?null:costs.purchase+(extra||0);
+    const subtotal=costs.purchase==null && costs.material==null?null:(costs.purchase||0)+(extra||0);
     const total=costs.total??subtotal;
     const detail=entries.filter(([k])=>k!=='total' && (costs.logistics==null || !['packaging','transport'].includes(k)))
       .map(([k,v])=>costLabels[k]+' '+compact(v)+' 元').join(' + ');
@@ -83,6 +109,10 @@ const PP = (() => {
       const before=text.slice(Math.max(0,m.index-24),m.index), after=text.slice(m.index+m[0].length,m.index+m[0].length+18);
       if(!/(?:比较|候选(?:售价|价位|价)|备选(?:售价|价格)|试卖价)\s*[:为是]?\s*$/.test(before) && !/^\s*(?:[两三四五六七八\d]+个)?候选(?:售价|价位|价格)/.test(after))continue;
       for(const n of m[0].match(/\d+(?:\.\d{1,2})?/g)||[])if(+n>0 && +n<=1000000)prices.push(money(n));
+    }
+    if(!prices.length){
+      const single=/(?:候选(?:售价|价位|价)|备选售价)\s*[:为是]?\s*[¥￥]?\s*(\d+(?:\.\d{1,2})?)\s*元/.exec(text);
+      if(single && +single[1]>0 && +single[1]<=1000000)prices.push(money(single[1]));
     }
     const peers=[];
     const peer=/(?:^|[。;；:\n])\s*(?:竞品|商品|对照款)?\s*([A-H])\s*(?:款)?\s*(?:售价|报价|标价)\s*[:为]?\s*[¥￥]?\s*(\d+(?:\.\d{1,2})?)\s*元([^。;\n]{0,120})/gi;
@@ -304,6 +334,6 @@ const PP = (() => {
     return [...result.values()];
   }
   return { money, quantity, dateCheck, cash, compact, productSpec, gramsOf, measureUnits, measurement,
-    salesAssumptions, salesScenarios, readUnitCosts, costSummary, pricingOptions, rateSize, referencePrice, productMatch, usableQuote, recommendQuote, trial, salesCsv };
+    salesAssumptions, salesScenarios, readStock, readUnitCosts, costLabels, costSummary, pricingOptions, rateSize, referencePrice, productMatch, usableQuote, recommendQuote, trial, salesCsv };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = PP;
