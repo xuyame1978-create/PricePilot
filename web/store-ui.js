@@ -96,14 +96,16 @@ async function saveRetail(form,values,action) {
   const buttons=[...form.querySelectorAll('button')];
   buttons.forEach(b=>b.disabled=true);
   const status=form.querySelector('[role=status]');
-  status.textContent='';
+  form.querySelector('.error').textContent='';
+  status.textContent=action==='test'?'正在向值得买验证查询权限…':'';
   try {
-    compareState.settings=await comparisonCall('save-retail',{...values,remove:action==='remove'});
+    const saved=await comparisonCall('save-retail',{appKey:values.appKey,key:values.key,remove:action==='remove',
+      ...(action==='test'?{probeQuery:query}:{})});
+    compareState.settings=action==='test'?saved.settings:saved;
     form.elements.key.value='';
     compareState.groups=[];compareState.busy=false;++searchSequence;
     if(action==='test'){
-      status.textContent='已保存，正在向值得买验证查询权限…';
-      const found=await comparisonCall('retail',{query});
+      const found=saved.probe;
       if(page!=='price-api' || !form.isConnected)return;
       compareState.groups=[found];compareState.terms=[query,''];compareState.channel='retail';
       notify('值得买已响应，返回 '+found.total+' 条报价');

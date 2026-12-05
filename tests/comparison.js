@@ -55,6 +55,8 @@ const digest=(key,params)=>crypto.createHash('md5').update(key+params+key).diges
   assert.equal(evidence.rows.length,0);assert.equal(evidence.leads.length,1);
   reply={error_code:100080,data:[]};
   await assert.rejects(service('retail',{query:'袜子'}),/100080/);
+  await assert.rejects(service('save-retail',{appKey:'new-app',key:'new-key',probeQuery:'袜子'}),/100080/);
+  assert.equal((await service('settings')).retail.appKey,'example-app');
   await service('save-retail',{remove:true});
   assert(!(await service('settings')).retail.configured);assert((await service('settings')).configured);
   const url='https://www.nckfhsm.com/products/example';

@@ -89,16 +89,23 @@ module.exports = function comparisonService({read, write, protect, request, sign
   }
   async function saveRetail(input) {
     const current=await read();
+    let probe;
     if(input.remove===true)delete current.retail;
     else {
       const appKey=String(input.appKey||'').trim(),key=String(input.key||'').trim();
       if(!/^[!-~]{1,200}$/.test(appKey) || key && !/^[!-~]{1,512}$/.test(key))throw Error('请核对值得买的 App Key 和 App Secret。');
       const secret=key?await protect(key):appKey===current.retail?.appKey && current.retail.secret;
       if(!secret)throw Error('请填写这个 App Key 对应的 App Secret。');
-      current.retail={appKey,secret};
+      const retail={appKey,secret};
+      if(input.probeQuery!==undefined) {
+        const query=String(input.probeQuery).trim();
+        if(!query || query.length>120)throw Error('请输入 1 至 120 字的试查商品。');
+        probe=await worthBuy(query,retail,request,sign,extract);
+      }
+      current.retail=retail;
     }
     await write(current);
-    return publicSettings(current);
+    return probe?{settings:publicSettings(current),probe}:publicSettings(current);
   }
   async function handle(action, input = {}) {
     if (action === 'save' || action==='save-retail') {

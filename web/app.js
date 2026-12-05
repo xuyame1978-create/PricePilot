@@ -597,7 +597,9 @@ document.addEventListener('submit', async (e) => {
       notify('实际记录已保存');
     }
   } catch (err) {
-    issue(err);
+    const feedback=form.isConnected && form.querySelector('.error');
+    if(feedback)feedback.textContent=err.message;
+    else issue(err);
   } finally {
     delete form.dataset.busy;
   }
