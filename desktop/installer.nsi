@@ -41,6 +41,8 @@ FunctionEnd
   !insertmacro ${action} "" "${ROOT}" "haina.js"
   !insertmacro ${action} "" "${ROOT}" "haina-trial.js"
   !insertmacro ${action} "" "${ROOT}" "comparison-store.js"
+  !insertmacro ${action} "web" "${ROOT}\web" "finance.js"
+  !insertmacro ${action} "web" "${ROOT}\web" "finance-ui.js"
   !insertmacro ${action} "web" "${ROOT}\web" "store-ui.js"
   !insertmacro ${action} "web" "${ROOT}\web" "scenario-ui.js"
   !insertmacro ${action} "web" "${ROOT}\web" "hcmp.js"

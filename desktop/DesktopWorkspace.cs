@@ -59,6 +59,7 @@ internal sealed class DesktopNavigation : TableLayoutPanel
             brand.Padding = new Padding(0,0,8,0);
         }
         AddRow(brand,64);
+        Entry("经营访谈","interview");
         Entry("经营总览","overview");
         Entry("销量看板","scenarios");
         Entry("商品比价","price-compare");

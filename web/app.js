@@ -241,9 +241,9 @@ function details(p, recordId) {
 function render(dest) {
   if (typeof stopPhotoCamera === 'function') stopPhotoCamera();
   const p = current();
-  page = dest || location.hash.slice(1) || 'overview';
-  const pages = [...garmentPages, 'overview','scenarios','price-compare','price-api','home', 'products', 'compare', 'review', 'report'];
-  if (!pages.includes(page)) page = 'overview';
+  page = dest || location.hash.slice(1) || 'interview';
+  const pages = [...garmentPages, 'interview','overview','scenarios','price-compare','price-api','home', 'products', 'compare', 'review', 'report'];
+  if (!pages.includes(page)) page = 'interview';
   const nav = garmentPages.includes(page) ? 'home' : { report: 'home', compare: 'products', 'price-api': 'price-compare' }[page] || page;
   document.querySelectorAll('nav a').forEach(a => {
     if (a.hash === '#' + nav) a.setAttribute('aria-current','page');
@@ -252,7 +252,7 @@ function render(dest) {
   if (modal.open) modal.close();
   const overview = page === 'overview' ? storeOverviewData() : null;
   main.innerHTML = garmentPages.includes(page) ? garmentPage(page,p) :
-    page === 'overview' ? storeOverview(overview) :
+    page === 'interview' ? interviewPage() : page === 'overview' ? storeOverview(overview) :
     page === 'scenarios' ? scenarioPage() :
     ['price-compare','price-api'].includes(page) ? '<p role="status">正在读取比价接口设置…</p>' :
     page === 'home'
@@ -268,6 +268,7 @@ function render(dest) {
               : review(p);
   main.className = 'page-' + page;
   if(page==='scenarios')drawProfitPanel();
+  if(page==='interview')financeRefresh(interviewContext());
   if (window.pricePilotDesktop) window.pricePilotDesktop.showPage(page,nav,overview);
   if (page === 'price-compare' || page === 'price-api') loadComparisonPage(page);
   if(page==='home')checkAdvisorModel();
@@ -281,6 +282,7 @@ function refreshResult(p) {
   main.querySelector('.error').textContent = '';
 }
 async function act(action, el) {
+  if(action.startsWith('fi-'))return financeAction(action,el);
   if(action.startsWith('profit-'))return profitAction(action);
   if(action.startsWith('competition-'))return competitionAction(action,el);
   if(action.startsWith('board-'))return boardAction(action,el);
@@ -454,6 +456,7 @@ document.addEventListener('click', (e) => {
   if (action) act(action, el).catch(issue);
 });
 document.addEventListener('input', (e) => {
+  if(e.target.closest('#fi-answers')||e.target.id==='fi-speech')financeInput(e.target);
   if(e.target.id==='profit-slider'){selectProfitIndex(Number(e.target.value));return;}
   if(e.target.form?.id==='advisor-chat')chatDraft=e.target.value;
   if (e.target.form?.id==='garment-trial') updateTrial(e.target.form);
@@ -487,6 +490,7 @@ document.addEventListener('change', async (e) => {
       return;
     }
     if (modal.open) return;
+    if(e.target.closest('#fi-answers')){await financeChange(e.target);return;}
     if(e.target.id==='profit-mode'){
       Object.assign(profitSaved(currentProfitSource()),{id:e.target.value,price:null});
       render('scenarios');return;
@@ -521,6 +525,7 @@ document.addEventListener('submit', async (e) => {
   try {
     const v = Object.fromEntries(new FormData(form)),
       p = current();
+    if (form.id === 'fi-scope'||form.id === 'fi-confirm'){await financeSubmit(form,v);return;}
     if (form.id === 'scenario-form') { await saveBoardInput(v);return; }
     if(['profit-manual','profit-fixed-form','profit-elastic-form'].includes(form.id)){await saveProfit(form,v);return;}
     if (form.id === 'competition-form') { await saveCompetition(form,v);return; }

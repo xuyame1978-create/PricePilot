@@ -14,6 +14,8 @@ const modelService = require('./ai')(directory,comparison,()=>readState().data?.
 const routes = {
   '/': 'web/index.html',
   '/app.js': 'web/app.js',
+  '/finance.js': 'web/finance.js',
+  '/finance-ui.js': 'web/finance-ui.js',
   '/store-ui.js': 'web/store-ui.js',
   '/scenario-ui.js': 'web/scenario-ui.js',
   '/hcmp.js': 'web/hcmp.js',
