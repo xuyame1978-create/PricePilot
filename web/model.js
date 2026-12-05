@@ -239,6 +239,6 @@ const PP = (() => {
     return [...result.values()];
   }
   return { money, quantity, dateCheck, cash, compact, productSpec, gramsOf, measureUnits, measurement,
-    rateSize, referencePrice, productMatch, recommendQuote, trial, salesCsv };
+    rateSize, referencePrice, productMatch, usableQuote, recommendQuote, trial, salesCsv };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = PP;

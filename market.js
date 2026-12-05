@@ -4,6 +4,7 @@ const { readReport } = require('./report');
 const { productSpec } = require('./web/model');
 const { packageQuotes } = require('./package-quotes');
 
+const {menuQuote,drinkFamily}=require('./drink-menu');
 const method = '公开网页检索 · Exa';
 const unavailable = '暂时无法连接报价搜索服务，请稍后重试，也可以使用自己的报价资料。';
 const limited = '报价搜索服务当前已限流，请稍后再试。';
@@ -30,7 +31,7 @@ async function retrieve(product, focus) {
     params: {
       protocolVersion: '2025-03-26',
       capabilities: {},
-      clientInfo: { name: 'PricePilot', version: '0.8.0' },
+      clientInfo: { name: 'PricePilot', version: '0.9.0' },
     },
   });
   const session = handshake.session,
@@ -45,7 +46,8 @@ async function retrieve(product, focus) {
         params: {
           name: 'web_search_exa',
           arguments: {
-            query: focus === 'garment' ? '中国大陆 ' + product + ' 服装单件零售价 品牌厂家款号 面料规格 普通价格 会员条件 单件运费' :
+            query: focus === 'similar' ? '中国大陆 '+drinkFamily(spec.name)+' 现制饮品 单品菜单 价格 杯型 容量 '+(spec.size?.amount||'') :
+              focus === 'garment' ? '中国大陆 ' + product + ' 服装单件零售价 品牌厂家款号 面料规格 普通价格 会员条件 单件运费' :
               focus === 'volume' ?
               '中国大陆 ' + spec.name + ' ' + spec.size.amount + 'mL ' + (spec.size.amount / 1000) + '升 饮品菜单或商家商品页 单杯或单瓶零售价 或每升售价' :
               focus === 'weight' ?
@@ -249,16 +251,17 @@ function quotes(doc, target) {
   return rows;
 }
 
-function analyzeResults(content, product, observedAt) {
+function analyzeResults(content, product, observedAt, focus) {
   const spec = productSpec(product);
   const docs = documents(content),
     rows = [],
     keys = new Set();
   for (const doc of docs) {
     if (foreignDocument(doc)) continue;
-    const found = !spec.size ? quotes(doc, product) : packageQuotes(doc, spec);
+    const menu=menuQuote(doc,spec,focus==='similar');
+    const found = menu.length || focus==='similar' ? menu : !spec.size ? quotes(doc, product) : packageQuotes(doc, spec);
     for (const r of found) {
-      const key = [r.quote, r.cents, r.unit].join('|');
+      const key = [r.url, r.product, r.quote, r.cents, r.unit].join('|');
       if (keys.has(key)) continue;
       keys.add(key);
       rows.push({ ...r, observedAt });
@@ -280,7 +283,7 @@ async function searchMarket(value, focus = '') {
   if (pending.has(query)) return pending.get(query);
   if (pending.size >= 4) throw Error('还有查价任务正在进行，请稍后重试。');
   const work = retrieve(product, focus)
-    .then((content) => analyzeResults(content, product, new Date().toISOString()))
+    .then((content) => analyzeResults(content, product, new Date().toISOString(),focus))
     .catch((err) => {
       throw Error(err.message === limited ? limited : unavailable);
     })

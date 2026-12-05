@@ -71,6 +71,10 @@ module.exports = function createService({ request, cloud, read, write, secretAct
       return key;
     }
     const ready = saved.model && (saved.provider === 'ollama' || (saved.provider === 'openai' && hasKey));
+    if (action === 'advisor') {
+      const reader=ready ? async (instructions,prompt)=>modelText(saved.provider,saved.model,prompt,saved.provider==='openai'?await getKey():'',instructions,true) : null;
+      return require('./advisor').advise(input,reader,input.direct?'本机定价计算':saved.model);
+    }
     if (action === 'garment-photo') {
       if (!ready) throw Error('请先在「模型接入」启用能识图的模型。');
       const readPhoto=require('./photo-reader');

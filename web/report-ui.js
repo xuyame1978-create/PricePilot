@@ -6,12 +6,12 @@ let articleDraft = blankArticle(),
   articleAmount = '',
   articleCost = '';
 function articleInput() {
-  return `<section class="article-sheet intake"><h1>你卖的是什么产品？</h1>${window.pricePilotRequest ? '' : `<button class="garment-entry" type="button" data-act="garment-new"><strong>服装进货定价</strong><span>描述进货，核对同行价，比较试卖方案 →</span></button><button class="secondary photo-entry" type="button" data-act="photo-new">拍照 / 上传服装资料</button>`}<form id="article-form">
+  return `${window.pricePilotRequest?'':advisorPanel()}<section class="article-sheet intake"><h1>你卖的是什么产品？</h1>${window.pricePilotRequest ? '' : `<button class="garment-entry" type="button" data-act="garment-new"><strong>服装进货定价</strong><span>描述进货，核对同行价，比较试卖方案 →</span></button><button class="secondary photo-entry" type="button" data-act="photo-new">拍照 / 上传服装资料</button>`}<form id="article-form">
     ${field('产品名称', 'product', articleDraft.product, { placeholder: '填写本店产品名称' })}
     ${field('单份规格（容量或重量，选填）', 'serving', articleDraft.serving, { optional: true, placeholder: '例如 700毫升、0.7L 或 500克' })}
     <div id="size-unit" ${bareSize(articleDraft.serving) ? '' : 'hidden'}><label class="field"><span>单份规格的单位</span><select name="numericUnit">${['克','毫升','升','公斤','斤'].map(unit => `<option ${unit === articleDraft.numericUnit ? 'selected' : ''}>${unit}</option>`).join('')}</select></label></div>
     <button class="primary">推荐一个试卖价</button>
-    <p class="footnote">按产品名称搜索公开网页。已启用的模型会核对品名和公开报价摘录，必要时再查一次。</p>
+    <p class="footnote">按品名和规格检索公开零售报价。可以在对话中补充成本或追问依据。</p>
     <details class="manual-source" ${articleDraft.text || articleDraft.source || articleDraft.url ? 'open' : ''}><summary>使用我自己的报价资料</summary>
     <label class="field"><span>媒体报道或市场报价</span><textarea name="text" maxlength="12000" rows="4" placeholder="粘贴含产品、售价和计价单位的原文">${esc(articleDraft.text)}</textarea></label>
     ${field('媒体或商家名称', 'source', articleDraft.source, { optional: true })}<label class="field"><span>原文链接（选填）</span><input name="url" type="text" inputmode="url" maxlength="1500" value="${esc(articleDraft.url)}"></label>
@@ -54,6 +54,7 @@ function articlePage() {
       <details class="optional-cost" ${articleCost ? 'open' : ''}><summary>核算单件贡献（选填）</summary>${amountField('每件变动成本（元）', 'cost', articleCost, { optional: true })}<p class="article-margin" aria-live="polite">${articleMargin(r)}</p></details></form>`
         : ''
     }
+    ${!r&&!window.pricePilotRequest?button('advisor-from-report','继续和 AI 核算','primary'):''}
     <p class="footnote">${esc(analysis.method)}${analysis.decision ? ' · ' + analysis.decision.steps.map(esc).join('，') : ''}</p>
     ${analysis.reviewError ? `<p role="alert">核对未完成：${esc(analysis.reviewError)} ${button('model-settings', '检查模型接入', 'secondary')}</p>` : ''}
     <details class="article-evidence"><summary>查看报价依据（${analysis.rows.length} 条）</summary>
@@ -101,6 +102,10 @@ async function analyzeArticle(form, v) {
   const spec = PP.productSpec(product, bareSize(serving) ? serving + numericUnit : serving);
   const existing = db.products.find(p => p.id === articleDraft.productId && p.name === product);
   articleDraft = { product, serving, numericUnit, text, source: text ? v.source.trim() : '', url: text ? v.url.trim() : '', productId: existing?.id || null };
+  if(online && !window.pricePilotRequest){
+    await askAdvisor('',{product:spec.name,serving:spec.size?spec.size.amount+spec.size.unit:'',cost:existing?.cost==null?'':cash(existing.cost)},existing?.id||null);
+    $('#advisor')?.scrollIntoView({block:'start'});return;
+  }
   const submit = form.querySelector('button.primary');
   form.inert = true;
   submit.disabled = true;
@@ -136,13 +141,13 @@ function reportReference(p) {
   const ref = p.report;
   const measure = ref.milliliters ? { amount: ref.milliliters, per: ref.rateMilliliters, unit: '毫升' } :
     ref.grams ? { amount: ref.grams, per: ref.rateGrams, unit: '克' } : null;
-  return `<section class="panel"><h3>报价依据</h3><p>${esc(ref.product)} · ${fullPrice(ref.price)} / ${esc(ref.unit)}</p><blockquote>${esc(ref.quote)}</blockquote>
+  return `<section class="panel"><h3>定价依据</h3>${ref.advisor?`<p>${esc(decisionText(ref.advisor.decision,ref.advisor.facts))}</p>`:''}<p>${esc(ref.product)} · ${fullPrice(ref.price)} / ${esc(ref.unit)}</p><blockquote>${esc(ref.quote)}</blockquote>
     <p>${sourceHTML(ref)} · ${esc(ref.date)} · ${esc(ref.area || '商圈待核实')}</p>${ref.retailConfirmed ? '<p>店主已核对这条报价的零售口径。</p>' : ''}${measure ? `<p>本店单份 ${esc(measure.amount)}${measure.unit}，按 ${compact(ref.rate)} 元 / ${esc(measure.per)}${measure.unit}换算。</p>` : ''}${ref.text ? `<details><summary>查看保存的报道原文</summary><p class="original-article">${esc(ref.text)}</p></details>` : ''}</section>`;
 }
 function singlePricePage(p) {
   return `<div class="article-sheet"><h1>${esc(p.name)}</h1><div class="article-price"><span>已采用的试卖价</span><h2>${compact(p.report.price)} 元 / ${esc(p.report.unit)}</h2>
-  ${p.cost == null ? '' : `<p>单件变动成本 ${fullPrice(p.cost)} · 单件贡献 ${fullPrice(p.report.price - p.cost)}</p>`}</div>
-  <div class="hero-actions"><a class="primary link-btn" href="#review">记录实际成交</a>${button('article-cost', p.cost == null ? '补充成本' : '修改成本', 'secondary')}</div><details class="article-evidence"><summary>查看报价依据</summary>${reportReference(p)}</details></div>`;
+  ${p.cost == null ? '' : `<p>单件变动成本 ${fullPrice(p.cost)} · 单件贡献 ${fullPrice(p.report.price - p.cost - Math.round(p.report.price*(p.report.advisor?.decision.fee||0)/10000))}</p>`}</div>
+  <div class="hero-actions"><a class="primary link-btn" href="#review">记录实际成交</a>${window.pricePilotRequest?'':button('advisor-resume','和 AI 继续定价','secondary')}${button('article-cost', p.cost == null ? '补充成本' : '修改成本', 'secondary')}</div><details class="article-evidence"><summary>查看报价依据</summary>${reportReference(p)}</details></div>`;
 }
 async function useArticle(v) {
   const r = analysis.rows[analysis.recommendation?.index],
@@ -171,7 +176,11 @@ async function useArticle(v) {
     method: analysis.method,
     retailConfirmed: !!analysis.recommendation.confirm,
   };
-  let p = db.products.find(item => item.id === articleDraft.productId && item.name === articleDraft.product);
+  const existing=db.products.find(item=>item.id===articleDraft.productId && item.name===articleDraft.product);
+  await saveReportPlan(name,price,cost,ref,existing);
+  analysis=null;articleDraft=blankArticle();go('compare');notify('已保存试卖价');
+}
+async function saveReportPlan(name,price,cost,ref,p){
   if (!p) {
     p = { id: id(), name, base: 0, qty: 0, records: [], plans: [] };
     db.products.push(p);
@@ -183,14 +192,11 @@ async function useArticle(v) {
   p.prices = [price];
   p.report = ref;
   p.cost = cost;
-  p.plans.push({ kind: 'report', price, cost, at: stamp() });
+  p.plans.push({ kind: 'report', price, cost, at: stamp(), ...(ref.advisor?{advisor:ref.advisor}:{}) });
   db.current = p.id;
   await persist();
   storeFilter = '';
-  analysis = null;
-  articleDraft = blankArticle();
-  go('compare');
-  notify('已保存试卖价');
+  return p;
 }
 function refreshArticleInputs(form) {
   articleCost = form.cost.value;

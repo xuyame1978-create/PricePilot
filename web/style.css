@@ -250,6 +250,20 @@ nav a[aria-current]:after {
 .article-entry span {
   font-size: 0.92rem;
 }
+.advisor-panel {
+  max-width: 820px; margin: 24px auto 38px; padding: clamp(18px,3vw,36px);
+  background: #fff; border: 1px solid var(--line); border-top: 4px solid #184c37; border-radius: 14px;
+}
+.advisor-panel h1 {margin:0;font-size:clamp(26px,3vw,38px)}
+.advisor-panel textarea {width:100%;box-sizing:border-box;padding:12px;border:1px solid #b0bdb4;border-radius:8px;font:inherit;resize:vertical}
+.advisor-log {display:grid;gap:8px;max-height:320px;overflow-y:auto;margin:16px 0}
+.chat-turn {background:#f5f4ee;padding:8px 14px;border-radius:10px;max-width:90%;justify-self:start}
+.chat-turn.mine {background:#e8f1e9;justify-self:end}
+.chat-turn p {white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0}
+.advisor-card {background:#f3f6f0;border-radius:12px;padding:18px;margin:16px 0}
+.advisor-card h2 {font-size:30px;margin:8px 0}.advisor-card small {font-size:16px}
+.advisor-panel details {margin:12px 0}.advisor-card p {overflow-wrap:anywhere}
+.advisor-parameters form {display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end;padding:12px 0}
 .article-sheet {
   max-width: 850px;
   margin: 0 auto;
