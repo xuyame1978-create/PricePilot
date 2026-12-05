@@ -80,6 +80,11 @@ module.exports = function createService({ request, cloud, read, write, secretAct
       const readPhoto=require('./photo-reader');
       return {...await readPhoto(input,async (prompt,image)=>modelText(saved.provider,saved.model,'请逐行转录这张服装资料。',saved.provider==='openai'?await getKey():'',prompt,true,image)),model:saved.model};
     }
+    if (action === 'photo-translate') {
+      if (!ready) throw Error('请先在「模型接入」中启用模型，再翻译原文。');
+      const readText=async (instructions,text)=>modelText(saved.provider,saved.model,text,saved.provider==='openai'?await getKey():'',instructions,true);
+      return {translation:await require('./photo-reader').translateLine(input,readText),model:saved.model};
+    }
     if (action === 'garment-search') return garmentSources(input.product);
     if (action === 'garment-evidence') {
       if (!ready) throw Error('请先在「模型接入」启用模型，或手动核对报价。');

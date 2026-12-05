@@ -17,9 +17,15 @@ function photoCommit(directory, input, current, write){
   const rows=input.rows.map(row=>{
     if(!row?.values||typeof row.values!=='object')throw Error('单据行为空。');
     const box=row.box;
-    return {line:row.line,target:clean(row.target,100),evidence:clean(row.evidence,1500),
+    const currency=clean(row.currency,12),currencyEvidence=clean(row.currencyEvidence,100);
+    if(input.kind==='invoice' && currency && currency!=='CNY' && (row.values.purchase || row.values.amount))
+      throw Error('第 '+row.line+' 行不是已确认的人民币报价，请在商品档案另填人民币进货成本。');
+    const readValues=Object.fromEntries(Photo.keysFor(input.kind).map(key=>[key,clean(row.readValues?.[key],450)]));
+    const evidence=clean(row.evidence,1500);
+    return {line:row.line,target:clean(row.target,100),evidence,currency,currencyEvidence,
+      translation:Photo.translationFor(row.translation,evidence,readValues,currency),
       box:Array.isArray(box)&&box.length===4&&box.every(n=>Number.isInteger(n)&&n>=0&&n<=1000)&&box[0]<box[2]&&box[1]<box[3]?box:null,
-      readValues:Object.fromEntries(Photo.keysFor(input.kind).map(key=>[key,clean(row.readValues?.[key],450)])),
+      readValues,
       values:Object.fromEntries(Photo.keysFor(input.kind).map(key=>[key,clean(row.values[key],450)]))};
   });
   const doc={image,kind:input.kind,filename:clean(input.filename,160),model:clean(input.model,160)};

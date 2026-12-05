@@ -7,6 +7,23 @@ const receipt={kind:'invoice',rows:[
   {line:2,evidence:'2 T恤 20 39.00 780.00',fields:{name:'T恤',quantity:'20',purchase:'39',amount:'780'}}
 ]};
 const read=Photo.normalize(receipt);
+const jpLabel={kind:'label',language:'ja',rows:[{line:1,evidence:'ソラノ 長袖シャツ SN-402 M 綿 80% ポリエステル 20%',
+  fields:{brand:'ソラノ',style:'SN-402',spec:'M',name:'長袖シャツ',attributes:'綿 80% ポリエステル 20%'},
+  translation:{text:'ソラノ 长袖衬衫 SN-402 M 棉 80% 聚酯纤维 20%',fields:{name:'长袖衬衫',brand:'天空',style:'SN-999',spec:'XL',attributes:'棉 80% 聚酯纤维 20%'}}}]};
+const jp=Photo.normalize(jpLabel).rows[0];
+assert.equal(jp.values.name,'長袖シャツ');
+assert.deepEqual(jp.translation.fields,{name:'长袖衬衫',attributes:'棉 80% 聚酯纤维 20%'});
+assert(jp.translation.text.includes('SN-402 M'));
+assert.equal(Photo.translationFor({text:'中文 SN-999 L',fields:{attributes:'棉 100%'}},jp.evidence,jp.values),null);
+assert.equal(Photo.translationFor({text:'ソラノ 长袖衬衫 SN-402 L 棉 80% 聚酯纤维 20%'},jp.evidence,jp.values),null);
+const blurred=Photo.normalize({...jpLabel,rows:[{...jpLabel.rows[0],uncertain:['attributes']}]}).rows[0];
+assert.equal(blurred.translation.fields.attributes,undefined);
+const foreign=Photo.normalize({kind:'invoice',currency:'JPY',currencyEvidence:'通貨 日本円',rows:[{evidence:'シャツ 10 1,200 12,000',
+  fields:{name:'シャツ',quantity:'10',purchase:'1200',amount:'12000'},translation:{text:'衬衫 10 1,200人民币 12,000人民币',fields:{name:'衬衫'}}}]}).rows[0];
+assert.deepEqual([foreign.currency,foreign.values.quantity,foreign.values.purchase,foreign.values.amount],['JPY','10','','']);
+assert.equal(foreign.translation.text,'');
+assert.equal(foreign.translation.fields.name,'衬衫');
+assert.equal(Photo.normalize({kind:'invoice',currency:'CNY',rows:[{evidence:'単価 ¥1,200',fields:{purchase:'1200'}}]}).rows[0].values.purchase,'');
 assert.equal(read.rows[0].values.purchase,'78');
 assert.equal(Photo.normalize({kind:'label',rows:[{evidence:'款号 ABX、品牌甲',fields:{style:'ABX',brand:'乙',purchase:108},uncertain:['style']}]}).rows[0].values.brand,'');
 assert.deepEqual(Photo.checkLine({quantity:'10',purchase:'7.88',amount:'78.80'}),{qty:10,price:788,amount:7880,expected:7880,mismatch:false});
@@ -34,6 +51,13 @@ assert.equal(updated.name,'卫衣');assert.equal(updated.garment.purchase,7800);
 assert.equal(updated.garment.spec,'L');assert.equal(updated.cost,9800);
 assert.equal(Garment.terms(updated.garment).floor,10000);
 assert.equal(Garment.exportData(updated,'now').Product.photo_sources[0].confirmed.purchase,'78');
+const bilingual=photoCommit(dir,{...input,kind:'label',rows:[{...jp,readValues:jp.values,values:{...jp.values,...jp.translation.fields,name:'店主修订的品名'}}],
+  original:Buffer.from([255,216,255,2,2,255,217]).toString('base64'),rev:state.rev},state,write);
+const proof=Garment.exportData(bilingual.data.products.find(row=>row.id===bilingual.saved[0]),'now').Product.photo_sources[0];
+assert.equal(proof.read_values.name,'長袖シャツ');
+assert.equal(proof.translation.fields.name,'长袖衬衫');
+assert.equal(proof.confirmed.name,'店主修订的品名');
+assert.equal(proof.confirmed.style,'SN-402');
 async function providers(){
   const image='data:image/jpeg;base64,/9j/4AA=';
   for(const provider of ['openai','ollama']){

@@ -1359,6 +1359,9 @@ form > .wide {
 .competition th:first-child,.competition td:first-child {text-align:left}
 .competition details {margin-top:12px;overflow-wrap:anywhere}
 .competition-link {margin-top:12px}
+.photo-zh {white-space:pre-line;overflow-wrap:anywhere}
+.photo-wording blockquote {white-space:pre-wrap;overflow-wrap:anywhere}
+.photo-translation-status {display:inline-block;margin-left:8px}
 .competition-group {border:1px solid var(--line);border-radius:10px;padding:14px;margin:14px 0;min-width:0}
 .competition-group legend {font-weight:600;padding:0 6px}
 #competition-form .primary {margin-top:10px}
