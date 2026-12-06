@@ -33,11 +33,11 @@ public final class WorkbenchActivity extends Activity {
         }
         web = new WebView(this);
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
-        root.setBackgroundColor(Color.rgb(250, 248, 243));
+        root.setBackgroundColor(Color.rgb(248, 250, 255));
         root.addView(web);
         setContentView(root);
-        web.setBackgroundColor(Color.rgb(250, 248, 243));
-        getWindow().setStatusBarColor(Color.rgb(16, 71, 53));
+        web.setBackgroundColor(Color.rgb(248, 250, 255));
+        getWindow().setStatusBarColor(Color.rgb(39, 86, 216));
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
             root.setOnApplyWindowInsetsListener((v, insets) -> {

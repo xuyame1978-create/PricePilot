@@ -39,7 +39,7 @@ function interviewChoice(name,label,value,opts){
 function interviewValue(n){return n==null?'待补资料':boardMoney(n);}
 function interviewResult(c){
   const r=Finance.calculate(c.a,c.book);
-  const amount=(n,id)=>`<strong id="${id}" class="${n!=null&&n<0?'fi-negative':''}">${n==null?'待补资料':(n===0?'持平':n>0?'盈利 ':'亏损 ')+(n===0?'':boardMoney(Math.abs(n)))}</strong>`;
+  const amount=(n,id)=>`<strong id="${id}" class="${n<0?'fi-negative':n>0?'fi-positive':''}">${n==null?'待补资料':(n===0?'持平':n>0?'盈利 ':'亏损 ')+(n===0?'':boardMoney(Math.abs(n)))}</strong>`;
   const missing=[];
   if(r.revenue==null)missing.push([0,'核对销售额']);
   if(r.contribution==null)missing.push([1,'补商品成本']);

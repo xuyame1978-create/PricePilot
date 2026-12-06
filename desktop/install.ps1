@@ -28,14 +28,14 @@ Add-Type -AssemblyName System.Drawing
 $bitmap = New-Object Drawing.Bitmap 256,256
 $graphics = [Drawing.Graphics]::FromImage($bitmap)
 $graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-$green = New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(16,71,53))
-$graphics.FillEllipse($green, 3, 3, 250, 250)
-$pen = New-Object Drawing.Pen ([Drawing.Color]::FloralWhite),13
+$accent = New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(39,86,216))
+$graphics.FillEllipse($accent, 3, 3, 250, 250)
+$pen = New-Object Drawing.Pen ([Drawing.Color]::White),13
 $pen.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
 $points = [Drawing.Point[]]@([Drawing.Point]::new(53,144), [Drawing.Point]::new(138,59),
     [Drawing.Point]::new(192,59), [Drawing.Point]::new(192,115), [Drawing.Point]::new(109,199))
 $graphics.DrawPolygon($pen, $points)
-$graphics.FillEllipse([Drawing.Brushes]::FloralWhite, 159,79,14,14)
+$graphics.FillEllipse([Drawing.Brushes]::White, 159,79,14,14)
 $png = New-Object IO.MemoryStream
 $bitmap.Save($png, [Drawing.Imaging.ImageFormat]::Png)
 $iconFile = Join-Path $dest 'PricePilot.ico'
@@ -45,7 +45,7 @@ try {
     $writer.Write([byte[]]@(0,0,0,0)); $writer.Write([UInt16]1); $writer.Write([UInt16]32)
     $writer.Write([UInt32]$png.Length); $writer.Write([UInt32]22); $writer.Write($png.ToArray())
 } finally {
-    $writer.Dispose(); $png.Dispose(); $graphics.Dispose(); $green.Dispose(); $pen.Dispose(); $bitmap.Dispose()
+    $writer.Dispose(); $png.Dispose(); $graphics.Dispose(); $accent.Dispose(); $pen.Dispose(); $bitmap.Dispose()
 }
 
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'

@@ -56,7 +56,7 @@ internal sealed class Workbench : Form
         MinimumSize = new Size(800, 530);
         var area = Screen.FromPoint(Cursor.Position).WorkingArea;
         Size = new Size(Math.Min(1360, area.Width), Math.Min(930, area.Height));
-        BackColor = Color.FromArgb(250, 248, 243);
+        BackColor = WorkbenchColors.Canvas;
         view.Dock = DockStyle.Fill;
         view.DefaultBackgroundColor = BackColor;
         navigation = new DesktopNavigation(Icon);

@@ -7,10 +7,10 @@
 .top nav {
   position: fixed; z-index: 3; bottom: 0; left: 0; right: 0; width: 100%;
   display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: 0;
-  border-top: 1px solid var(--line); padding: 5px 8px; background: var(--paper);
+  border-top: 1px solid var(--line); padding: 5px 8px; background: var(--white);
 }
 .top nav a { min-height: 44px; padding: 4px 1px; border-radius: 8px; font-size:13px; }
-.top nav a[aria-current] { background: var(--sage); }
+.top nav a[aria-current] { background: var(--accent-soft); }
 .top nav a[aria-current]::after { content: none; }
 main { padding: 20px 16px 88px; }
 .intake { margin: 0 auto; }

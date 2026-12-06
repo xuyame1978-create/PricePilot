@@ -103,7 +103,7 @@ function compare(product) {
   const p = product.legacyTrial || product;
   if (p.prices.length !== 2) return headline;
   return `${headline}<details class="article-sheet article-evidence"><summary>查看旧版双价试算</summary>
-  <div class="cards">${p.prices.map((price, i) => `<section class="price-card ${i ? 'green' : 'sand'}"><h3>方案 ${'AB'[i]}</h3><div class="price-data"><strong><small>¥</small>${compact(price)}</strong><div><span>单件贡献</span><b>${fullPrice(price - p.cost)}</b></div></div></section>`).join('')}</div>
+  <div class="cards">${p.prices.map((price, i) => `<section class="price-card"><h3>方案 ${'AB'[i]}</h3><div class="price-data"><strong><small>¥</small>${compact(price)}</strong><div><span>单件贡献</span><b>${fullPrice(price - p.cost)}</b></div></div></section>`).join('')}</div>
   <div id="result" aria-live="polite">${resultHTML(p)}</div>
   <div class="compare-actions"><div class="assume"><select aria-label="假设销量对应售价" name="base">${p.prices.map((v, i) => `<option value="${i}" ${p.base === i ? 'selected' : ''}>假设 ${compact(v)} 元卖出</option>`).join('')}</select><div class="stepper">${button('minus', '−')}<input id="qty" aria-label="假设销量" type="number" min="0" max="100000" step="1" value="${p.qty}"><span>件</span>${button('plus', '＋')}</div></div><div class="tools">${button('evidence', '查看依据', 'text')}${product.legacyTrial ? '' : button('article-cost', '修改成本', 'secondary')}</div></div>${errLine}</details>`;
 }

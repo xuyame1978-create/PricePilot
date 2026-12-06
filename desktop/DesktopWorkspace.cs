@@ -35,9 +35,18 @@ internal sealed class ProductSales
     public bool archived { get; set; }
 }
 
+internal static class WorkbenchColors
+{
+    internal static readonly Color Canvas = Color.FromArgb(248, 250, 255);
+    internal static readonly Color Ink = Color.FromArgb(23, 35, 56);
+    internal static readonly Color Muted = Color.FromArgb(80, 96, 121);
+    internal static readonly Color Accent = Color.FromArgb(39, 86, 216);
+    internal static readonly Color Selected = Color.FromArgb(234, 241, 255);
+    internal static readonly Color Hover = Color.FromArgb(243, 246, 251);
+}
+
 internal sealed class DesktopNavigation : TableLayoutPanel
 {
-    internal static readonly Color Green = Color.FromArgb(16, 71, 53);
     readonly Dictionary<string, Button> entries = new Dictionary<string, Button>();
     public event Action<string,string> Command;
 
@@ -45,12 +54,12 @@ internal sealed class DesktopNavigation : TableLayoutPanel
     {
         Dock = DockStyle.Left;
         Width = 166;
-        BackColor = Green;
+        BackColor = Color.White;
         AccessibleName = "工作台导航";
         ColumnCount = 1;
         ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         Padding = new Padding(9,10,9,10);
-        var brand = new Label { Text = "  PricePilot", ForeColor = Color.White, Dock = DockStyle.Fill,
+        var brand = new Label { Text = "  PricePilot", ForeColor = WorkbenchColors.Ink, Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI",16,FontStyle.Bold), Margin = new Padding(3,0,0,0) };
         if (icon != null) {
             brand.Image = new Bitmap(icon.ToBitmap(), new Size(25,25));
@@ -85,9 +94,9 @@ internal sealed class DesktopNavigation : TableLayoutPanel
     {
         var b = new Button { Text=name, AccessibleName=name, Dock=DockStyle.Fill, Margin=new Padding(0,2,0,2),
             TextAlign=ContentAlignment.MiddleLeft, Padding=new Padding(15,0,0,0), FlatStyle=FlatStyle.Flat,
-            BackColor=Green, ForeColor=Color.White, Cursor=Cursors.Hand, UseVisualStyleBackColor=false };
+            BackColor=Color.White, ForeColor=WorkbenchColors.Muted, Cursor=Cursors.Hand, UseVisualStyleBackColor=false };
         b.FlatAppearance.BorderSize = 0;
-        b.FlatAppearance.MouseOverBackColor = Color.FromArgb(42,96,74);
+        b.FlatAppearance.MouseDownBackColor = WorkbenchColors.Selected;
         b.Click += (sender,args) => {
             if (Command != null) Command(key=="model-settings" || key=="settings" ? "settings" : "navigate",key);
         };
@@ -97,7 +106,12 @@ internal sealed class DesktopNavigation : TableLayoutPanel
 
     public void SelectPage(string key)
     {
-        foreach (var entry in entries) entry.Value.BackColor = entry.Key == key ? Color.FromArgb(54,107,84) : Green;
+        foreach (var entry in entries) {
+            bool selected = entry.Key == key;
+            entry.Value.BackColor = selected ? WorkbenchColors.Selected : Color.White;
+            entry.Value.ForeColor = selected ? WorkbenchColors.Accent : WorkbenchColors.Muted;
+            entry.Value.FlatAppearance.MouseOverBackColor = selected ? WorkbenchColors.Selected : WorkbenchColors.Hover;
+        }
     }
 }
 
@@ -129,7 +143,8 @@ internal sealed class DesktopOverview : UserControl
     public DesktopOverview()
     {
         Dock=DockStyle.Fill;
-        BackColor=Color.FromArgb(250,248,243);
+        BackColor=WorkbenchColors.Canvas;
+        ForeColor=WorkbenchColors.Ink;
         AccessibleName="店铺经营总览";
         var layout = new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=7, Padding=new Padding(22,14,22,12) };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -139,7 +154,7 @@ internal sealed class DesktopOverview : UserControl
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute,48));
         Controls.Add(layout);
         var title = Caption("店铺经营总览",21,true);
-        title.ForeColor = DesktopNavigation.Green;
+        title.ForeColor = WorkbenchColors.Ink;
         layout.Controls.Add(title,0,0);
         var filters = new FlowLayoutPanel { Dock=DockStyle.Fill, WrapContents=false, Margin=Padding.Empty };
         foreach (var x in new[]{new { name="门店", choice=store }, new { name="统计时间", choice=period }}) {
@@ -152,14 +167,14 @@ internal sealed class DesktopOverview : UserControl
         for (int i=0;i<4;i++) {
             cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,25));
             var card = new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=1, RowCount=3,
-                Padding=new Padding(10,5,6,5), Margin=new Padding(0,0,i==3?0:8,0), BackColor=i==0?DesktopNavigation.Green:Color.White };
+                Padding=new Padding(10,5,6,5), Margin=new Padding(0,0,i==3?0:8,0), BackColor=i==0?WorkbenchColors.Accent:Color.White };
             card.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             card.RowStyles.Add(new RowStyle(SizeType.Percent,28));
             card.RowStyles.Add(new RowStyle(SizeType.Percent,46));
             card.RowStyles.Add(new RowStyle(SizeType.Percent,26));
             for(int j=0;j<3;j++) {
                 var label=Caption("",j==1?16:j==0?10:8,j==1);
-                label.ForeColor=i==0?Color.White:j==2?Color.DimGray:Color.FromArgb(35,46,40);
+                label.ForeColor=i==0?Color.White:j==2?WorkbenchColors.Muted:WorkbenchColors.Ink;
                 label.Margin=Padding.Empty;
                 metrics[i,j]=label; card.Controls.Add(label,0,j);
             }
@@ -178,7 +193,7 @@ internal sealed class DesktopOverview : UserControl
         empty.Dock=DockStyle.Fill; empty.TextAlign=ContentAlignment.MiddleCenter;
         tableArea.Controls.Add(list); tableArea.Controls.Add(empty);
         layout.Controls.Add(tableArea,0,4);
-        note.Dock=DockStyle.Fill; note.TextAlign=ContentAlignment.MiddleLeft; note.ForeColor=Color.DimGray; note.AutoEllipsis=true;
+        note.Dock=DockStyle.Fill; note.TextAlign=ContentAlignment.MiddleLeft; note.ForeColor=WorkbenchColors.Muted; note.AutoEllipsis=true;
         layout.Controls.Add(note,0,5);
         detail.AutoSize=true; detail.Anchor=AnchorStyles.Left; detail.Padding=new Padding(10,2,10,2);
         detail.Click += (s,e) => OpenDetail();
