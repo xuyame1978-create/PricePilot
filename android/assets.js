@@ -4,7 +4,7 @@ const path = require('path');
 const dest = process.argv[2];
 const root = path.dirname(__dirname);
 fs.mkdirSync(dest, { recursive: true });
-for (const file of ['pricepilot.svg','sheetjs.js','SheetJS-LICENSE.txt','workbook.js','workbook-worker.js','workbook-ui.js','finance.js','finance-ui.js','decision-ui.js','model.js', 'demand.js','hcmp.js','photo.js', 'photo-ui.js', 'garment.js', 'garment-ui.js', 'advisor-ui.js', 'report-ui.js', 'store-ui.js', 'app.js', 'style.css'])
+for (const file of ['pricepilot.svg','sheetjs.js','SheetJS-LICENSE.txt','workbook.js','workbook-worker.js','workbook-ui.js','finance.js','finance-ui.js','decision-ui.js','model.js', 'demand.js','hcmp.js','photo.js', 'photo-ui.js', 'garment.js', 'garment-ui.js', 'ai-ui.js', 'advisor-ui.js', 'report-ui.js', 'store-ui.js', 'app.js', 'style.css'])
   fs.copyFileSync(path.join(root, 'web', file), path.join(dest, file));
 const html = fs.readFileSync(path.join(root, 'web/index.html'), 'utf8')
   .replace('<script src="/ai-ui.js"', '<link rel="stylesheet" href="/phone.css" />\n    <script src="/phone.js" defer></script>\n    <script src="/ai-ui.js"');
@@ -32,3 +32,6 @@ fs.writeFileSync(path.join(dest, 'phone.js'), `(() => {
   }
   require('./phone');
 })();\n`);
+for (const [,file] of html.matchAll(/<script src="\/([^"]+)"/g)) {
+  if (!fs.existsSync(path.join(dest,file))) throw Error('Missing Android script: '+file);
+}
