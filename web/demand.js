@@ -16,14 +16,18 @@ const Demand = (() => {
     });
     return matches.find(p=>p.id===id)||(matches.length===1?matches[0]:null);
   }
-  function evaluate(product,{cost,fee=0,minimum=0,candidates=[],store=''}={}) {
-    const groups=new Map(), excluded={}, days=new Map(), seen=new Set(),pending=new Map();
+  function evaluate(product,{cost,fee=0,minimum=0,candidates=[],store='',evidence=false}={}) {
+    const groups=new Map(), excluded={}, days=new Map(), seen=new Set(),pending=new Map(),skus=new Map();
     const records=(product?.records||[]).filter(r=>!r.demo && (!store || r.store===store));
     for(const r of records){
       const k=key(r.store,r.date);
       if(!days.has(k))days.set(k,{csv:new Map(),manual:new Set()});
       const day=days.get(k);
-      if(r.kind==='csv')day.csv.set(r.sku,(day.csv.get(r.sku)||0)+1);
+      if(r.kind==='csv'){
+        day.csv.set(r.sku,(day.csv.get(r.sku)||0)+1);
+        if(!skus.has(r.store))skus.set(r.store,new Set());
+        skus.get(r.store).add(r.sku);
+      }
       if(r.kind==='manual' && r.period)day.manual.add(r.period.label);
     }
     const skip=reason=>{excluded[reason]=(excluded[reason]||0)+1;};
@@ -41,14 +45,16 @@ const Demand = (() => {
       }
       if(period.availability!=='full'){skip(period.availability==='stockout'?'时段内缺货':'供货情况待确认');continue;}
       if(r.kind==='csv' && (day.csv.get(r.sku)!==1 || day.manual.size)){skip('同日多档标价或与手记时段重叠');continue;}
+      if(r.kind==='manual'&&day.csv.size){skip('手记时段与同日收银记录重叠');continue;}
       if(r.refund){skip('退款对应的退货件数待核');continue;}
       if(!r.store || !r.date || !valid(period.trialPrice) || !period.trialPrice || !valid(r.units) ||
           !valid(r.net) || !valid(period.wasted) || r.net>period.trialPrice*r.units){skip('实收、标价或报损待核');continue;}
-      const gkey=key(r.store,period.label,r.kind==='csv'?r.sku:'');
+      const sku=r.kind==='csv'?r.sku:skus.get(r.store)?.size===1?[...skus.get(r.store)][0]:'';
+      const gkey=key(r.store,period.label,sku);
       const periodKey=key(gkey,r.date);
       if(seen.has(periodKey)){skip('重复时段');continue;}
       seen.add(periodKey);
-      if(!groups.has(gkey))groups.set(gkey,{store:r.store,label:period.label,sku:r.kind==='csv'?r.sku:'',prices:new Map()});
+      if(!groups.has(gkey))groups.set(gkey,{store:r.store,label:period.label,sku,prices:new Map()});
       const prices=groups.get(gkey).prices;
       if(!prices.has(period.trialPrice))prices.set(period.trialPrice,[]);
       prices.get(period.trialPrice).push(r);
@@ -64,7 +70,8 @@ const Demand = (() => {
         for(const r of latest){units+=r.units;net+=r.net;wasted+=r.period.wasted;fees+=known?Math.round(r.net*fee/10000):0;}
         const n=latest.length,total=known?net-fees-cost*(units+wasted):null;
         levels.push({price,n,units,net,wasted,total,meanUnits:units/n,mean:known?total/n:null,from:latest[n-1].date,to:latest[0].date,
-          eligible:known && price>=floor && (!candidates.length || candidates.includes(price)) && total>0 && n>=2});
+          eligible:known && price>=floor && (!candidates.length || candidates.includes(price)) && total>0 && n>=2,
+          ...(evidence?{recordIds:latest.map(r=>r.id)}:{})});
       }
       levels.sort((a,b)=>a.price-b.price);
       const ranked=levels.filter(row=>row.eligible).sort((a,b)=>b.mean-a.mean);

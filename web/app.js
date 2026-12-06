@@ -18,6 +18,7 @@ let db,
   storeFilter = '',
   preview = null;
 let writeQueue = Promise.resolve(),
+  writesInFlight = 0,
   writeError = false,
   noticeTimer;
 const current = () => db.products.find((p) => p.id === db.current);
@@ -38,6 +39,7 @@ function notify(msg) {
 }
 function persist() {
   const data = JSON.stringify(db);
+  writesInFlight++;
   const task = writeQueue.then(async () => {
     if (writeError) throw Error('保存已暂停。请刷新以读取磁盘上的版本。');
     const res = await workbenchFetch('/api/workspace', {
@@ -49,7 +51,7 @@ function persist() {
     if (!res.ok) throw Error(result.error);
     revision = result.rev;
   });
-  writeQueue = task.catch((e) => {
+  writeQueue = task.finally(()=>{writesInFlight--;}).catch((e) => {
     writeError = true;
     if (!$('#save-error'))
       document.body.insertAdjacentHTML(
@@ -176,7 +178,7 @@ function review(p) {
           .join('')}</details>`
       : '<p>当前没有已保存的试卖计划。</p>'
   }${p.deletedPlans?.length ? `<details><summary>已删除的试算（${p.deletedPlans.length}）</summary>${p.deletedPlans.map((s, i) => `<p>${esc(new Date(s.at).toLocaleString('zh-CN'))} · 试卖 ${fullPrice(s.price)} <button data-act="restore-plan" data-index="${i}">恢复试算</button></p>`).join('')}</details>` : ''}${p.garment ? '<a href="#garment-prices">查看服装成本与报价依据</a>' + observedTrials(p) : p.report ? reportReference(p) + button('article-cost', '补充或修改成本', 'secondary') + observedTrials(p) : ''}</section></section>
-  <aside class="panel entry"><h2>记一笔试卖</h2><form id="sale-form">${field('门店', 'store', '', { placeholder: '输入门店或网店名称' })}${field('营业日期', 'date', today(), { type: 'date' })}${amountField('折后实际成交单价（元）', 'price', '', { optional: true, placeholder: '输入实际收取的单价' })}<div class="pair">${amountField('售出件数', 'units', '', { min: 0, step: 1, max: 100000 })}${amountField('整笔优惠（元）', 'discount', '0', { max: 1e11 })}</div>${trialPeriodInputs(last?.price)}<p class="footnote">${p.cost == null ? '成交价已含优惠。成本可稍后补充，贡献暂待核算。' : `成交价已含优惠。按当前成本 ${fullPrice(p.cost)} / 件记账。${p.garment ? (p.garment.feeBps == null ? '手续费率待补。' : '另按实收计 ' + compact(p.garment.feeBps) + '% 手续费。') : p.report?.advisor ? '另按试卖方案的 '+compact(p.report.advisor.decision.fee)+'% 计手续费。' : ''}`}</p>${errLine}<button class="primary wide">保存实际记录</button></form>${button('import', '导入收银表', 'secondary wide')}</aside></div>`;
+  <aside class="panel entry"><h2>记一笔试卖</h2><form id="sale-form">${field('门店', 'store', storeFilter, { placeholder: '输入门店或网店名称' })}${field('营业日期', 'date', today(), { type: 'date' })}${amountField('折后实际成交单价（元）', 'price', '', { optional: true, placeholder: '输入实际收取的单价' })}<div class="pair">${amountField('售出件数', 'units', '', { min: 0, step: 1, max: 100000 })}${amountField('整笔优惠（元）', 'discount', '0', { max: 1e11 })}</div>${trialPeriodInputs(last?.price)}<p class="footnote">${p.cost == null ? '成交价已含优惠。成本可稍后补充，贡献暂待核算。' : `成交价已含优惠。按当前成本 ${fullPrice(p.cost)} / 件记账。${p.garment ? (p.garment.feeBps == null ? '手续费率待补。' : '另按实收计 ' + compact(p.garment.feeBps) + '% 手续费。') : p.report?.advisor ? '另按试卖方案的 '+compact(p.report.advisor.decision.fee)+'% 计手续费。' : ''}`}</p>${errLine}<button class="primary wide">保存实际记录</button></form>${button('import', '导入收银表', 'secondary wide')}</aside></div>`;
 }
 function importBox() {
   preview = null;
@@ -270,6 +272,7 @@ function render(dest) {
   main.className = 'page-' + page;
   if(page==='workbook')workbookDraw();
   if(page==='interview')financeRefresh(interviewContext());
+  if(page==='review')fillTrialEntry(p);
   if (window.pricePilotDesktop) window.pricePilotDesktop.showPage(page,nav,overview);
   if (page === 'price-compare' || page === 'price-api') loadComparisonPage(page);
   if(page==='home')checkAdvisorModel();
@@ -283,6 +286,14 @@ function refreshResult(p) {
   main.querySelector('.error').textContent = '';
 }
 async function act(action, el) {
+  if(action==='reload'){location.reload();return;}
+  if(action.startsWith('peer-'))return peerAction(action,el);
+  if(action==='trial-pick')return trialPickProduct(el);
+  if(action==='trial-record'||action==='trial-zero'){
+    db.current=el.dataset.id;storeFilter=el.dataset.store;
+    trialEntry={id:db.current,store:storeFilter,month:interviewContext().month,zero:action==='trial-zero'};
+    go('review');return;
+  }
   if(action==='decision-save')return decisionSave(el);
   if(action==='decision-step'){
     interviewContext().entry.step=Number(el.dataset.step);
@@ -318,9 +329,6 @@ async function act(action, el) {
     case 'advisor-adopt': await adoptAdvisor(el);break;
     case 'adopt-demand': await adoptDemand(p);break;
     case 'advisor-clear': if(!advisorBusy){conversation=newConversation();advisorError='';chatDraft='';trialDraft=null;db.resumeLatestPricing=false;rememberConversation();repaintAdvisor();await persist();}break;
-    case 'reload':
-      location.reload();
-      break;
     case 'local-pricing':
       sessionStorage.setItem('local-pricing', '1');
       modal.close();
@@ -496,6 +504,7 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', async (e) => {
   try {
+    if(e.target.id==='trial-store'&&trialPick){trialPick.store=e.target.value;$('#trial-board').outerHTML=trialBoard(interviewContext());return;}
     if(page==='workbook' && e.target.id==='wb-file'){await workbookLoad(e.target);return;}
     if(page==='workbook' && e.target.closest('.wb-preview')){workbookChange(e.target);return;}
     if (modal.open && e.target.id === 'file') {
@@ -538,7 +547,8 @@ document.addEventListener('submit', async (e) => {
   form.dataset.busy = '1';
   try {
     const v = Object.fromEntries(new FormData(form)),
-      p = current();
+      p = db&&current();
+    if(form.id==='peer-join'){await writeQueue;await peerCall('join',{link:v.link});location.reload();return;}
     if (form.id === 'fi-scope'||form.id === 'fi-confirm'){await financeSubmit(form,v);return;}
     if (form.id === 'price-api-form') { await saveComparison(form, v, e.submitter?.value === 'test');return; }
     if (form.id === 'retail-api-form') { await saveRetail(form,v,e.submitter?.value || 'test');return; }
@@ -599,9 +609,9 @@ document.addEventListener('submit', async (e) => {
       const period = collectTrialPeriod(p, v, store);
       const feeBps=p.garment?.feeBps??p.report?.advisor?.decision.fee??p.report?.feeBps;
       const fee=feeBps==null?null:Math.round((price||0)*units*feeBps/10000);
-      p.records.push({
+      const record={
         ...period,
-        id: id(),
+        id: form.dataset.recordId ||= id(),
         kind: 'manual',
         demo: false,
         date: PP.dateCheck(v.date),
@@ -616,7 +626,14 @@ document.addEventListener('submit', async (e) => {
         unitCost: p.cost,
         source: '店主手动记录',
         at: stamp(),
-      });
+      };
+      if(window.pricePilotPaired){
+        await writeQueue;
+        const state=await peerCall('sale',{productId:p.id,record});
+        db=state.data;revision=state.rev;db.current=p.id;storeFilter=store;
+        refreshDemand(current());render();notify('已写入电脑共享账本');return;
+      }
+      p.records.push(record);
       refreshDemand(p);
       await persist();
       storeFilter = '';
@@ -652,6 +669,6 @@ window.addEventListener('hashchange', () => {
     }
     render();
   } catch (e) {
-    main.textContent = '无法打开本机工作台。' + e.message;
+    main.innerHTML='<p>无法打开账本。'+esc(e.message)+'</p><button class="secondary" data-act="reload">重新连接</button> '+(window.pricePilotRequest?button('peer-dialog','双端账本','secondary'):'');
   }
 })();

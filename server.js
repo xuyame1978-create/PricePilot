@@ -9,6 +9,8 @@ const port = Number(process.env.PRICEPILOT_PORT || 8320);
 const base = `http://127.0.0.1:${port}`;
 const directory = process.env.PRICEPILOT_DATA_DIR || path.join(__dirname, 'private', 'workbench');
 const stateFile = path.join(directory, 'workspace.json');
+let knownRevision;
+const shared=require('./shared-ledger')(directory,port,readState,writeState);
 const comparison = require('./comparison-store')(directory);
 const modelService = require('./ai')(directory,comparison,()=>readState().data?.products||[]);
 const routes = {
@@ -22,6 +24,8 @@ const routes = {
   '/finance.js': 'web/finance.js',
   '/finance-ui.js': 'web/finance-ui.js',
   '/decision-ui.js': 'web/decision-ui.js',
+  '/shared-ui.js': 'web/shared-ui.js',
+  '/qrcode.js':'web/qrcode.js',
   '/store-ui.js': 'web/store-ui.js',
   '/hcmp.js': 'web/hcmp.js',
   '/demand.js': 'web/demand.js',
@@ -43,7 +47,7 @@ const types = {
 };
 function readState() {
   try {
-    return JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+    const state=JSON.parse(fs.readFileSync(stateFile, 'utf8'));knownRevision=state.rev;return state;
   } catch (err) {
     if (err.code === 'ENOENT') return { rev: 0, data: null };
     throw err;
@@ -53,6 +57,7 @@ function writeState(next) {
   fs.mkdirSync(directory, { recursive: true });
   fs.writeFileSync(stateFile + '.tmp', JSON.stringify(next), 'utf8');
   fs.renameSync(stateFile + '.tmp', stateFile);
+  knownRevision=next.rev;
 }
 function openBrowser() {
   if (process.argv.includes('--open')) execFile('rundll32.exe', ['url.dll,FileProtocolHandler', base]);
@@ -71,6 +76,13 @@ const server = http.createServer(async (req, res) => {
       return send(403, { error: '请使用本机入口。' });
     if (req.method === 'GET' && req.url === '/api/health')
       return send(200, { app: 'PricePilot', version: 1 });
+    if(req.url==='/api/sync/revision'&&req.method==='GET')return send(200,{rev:knownRevision??readState().rev});
+    if(req.url.startsWith('/api/sync/')){
+      if(req.method!=='POST'||![base, 'http://localhost:'+port].includes(req.headers.origin)||req.headers['content-type']!=='application/json')return send(403,{error:'请从本机工作台管理共享。'});
+      const op=req.url.slice('/api/sync/'.length);
+      if(!['start','stop','status'].includes(op))return send(404,{error:'无此共享操作。'});
+      try{return send(200,await shared[op]());}catch{return send(400,{error:'共享端口或证书暂不可用，请关闭其他共享实例后重试。'});}
+    }
     const image=/^\/api\/photos\/([a-f0-9]{64}\.(jpg|png|webp))$/.exec(req.url);
     if (req.method==='GET' && image) {
       const file=path.join(directory,'photos',image[1]);
@@ -182,6 +194,7 @@ server.on('error', (err) => {
     });
 });
 server.listen(port, '127.0.0.1', () => {
+  shared.restore();
   console.log('PricePilot  ' + base);
   openBrowser();
 });

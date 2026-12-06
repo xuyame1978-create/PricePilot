@@ -37,6 +37,8 @@ FunctionEnd
 ; and model settings are never included or removed.
 !macro PayloadFiles action
   !insertmacro ${action} "" "${ROOT}" "server.js"
+  !insertmacro ${action} "" "${ROOT}" "shared-ledger.js"
+  !insertmacro ${action} "desktop" "${ROOT}\desktop" "sharing-cert.ps1"
   !insertmacro ${action} "" "${ROOT}" "comparison-service.js"
   !insertmacro ${action} "" "${ROOT}" "quote-providers.js"
   !insertmacro ${action} "" "${ROOT}" "haina.js"
@@ -50,6 +52,8 @@ FunctionEnd
   !insertmacro ${action} "web" "${ROOT}\web" "finance.js"
   !insertmacro ${action} "web" "${ROOT}\web" "finance-ui.js"
   !insertmacro ${action} "web" "${ROOT}\web" "decision-ui.js"
+  !insertmacro ${action} "web" "${ROOT}\web" "shared-ui.js"
+  !insertmacro ${action} "web" "${ROOT}\web" "qrcode.js"
   !insertmacro ${action} "web" "${ROOT}\web" "store-ui.js"
   !insertmacro ${action} "web" "${ROOT}\web" "hcmp.js"
   !insertmacro ${action} "web" "${ROOT}\web" "demand.js"

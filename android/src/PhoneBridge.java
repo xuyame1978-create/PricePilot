@@ -52,8 +52,28 @@ public final class PhoneBridge {
     }
     private Object dispatch(String action, JSONObject input) throws Exception {
         switch (action) {
-            case "readWorkspace": return read("workspace.json", emptyWorkspace());
-            case "saveWorkspace": return save(input);
+            case "shared-status": {
+                SharedLedger peer=peer();
+                return new JSONObject().put("paired",peer!=null).put("address",peer==null?"":peer.address);
+            }
+            case "shared-join": {
+                String link=input.getString("link").trim();
+                SharedLedger peer=new SharedLedger(link);
+                peer.call("/revision","GET",null);
+                write("shared-peer.json",new JSONObject().put("secret",protect(link)));return true;
+            }
+            case "shared-leave": write("shared-peer.json",new JSONObject());return true;
+            case "shared-revision": case "shared-sale": case "readWorkspace": case "saveWorkspace": {
+                SharedLedger peer=peer();
+                if(peer!=null){
+                    String route=action.equals("shared-revision")?"/revision":action.equals("shared-sale")?"/sale":"/ledger";
+                    String method=action.equals("shared-sale")?"POST":action.equals("saveWorkspace")?"PUT":"GET";
+                    return peer.call(route,method,method.equals("GET")?null:input).put("paired",true);
+                }
+                if(action.equals("shared-sale"))throw new IOException("请先连接电脑账本。");
+                if(action.equals("saveWorkspace"))return save(input);
+                return read("workspace.json",emptyWorkspace());
+            }
             case "readModel": return read("model.json", new JSONObject().put("provider", "").put("model", ""));
             case "writeModel": write("model.json", input); return true;
             case "readComparison": return read("comparison-api.json", new JSONObject());
@@ -82,6 +102,10 @@ public final class PhoneBridge {
     }
     private JSONObject emptyWorkspace() throws JSONException {
         return new JSONObject().put("rev", 0).put("data", JSONObject.NULL);
+    }
+    private SharedLedger peer() throws Exception {
+        String secret=read("shared-peer.json",new JSONObject()).optString("secret");
+        return secret.isEmpty()?null:new SharedLedger(unprotect(secret));
     }
     private synchronized JSONObject read(String name, JSONObject fallback) throws Exception {
         AtomicFile file = new AtomicFile(new File(directory, name));

@@ -106,7 +106,7 @@ function decisionProductPanel(c) {
     const items=[];
     for(const p of [...db.products,...(db.trash||[])]){
       const book=Finance.ledger({products:[p]},c.month,c.store);
-      if(book.count)items.push({name:p.name,spec:'',unit:'',net:book.net,cost:book.missing?null:book.cost,rows:book.count});
+      if(book.count)items.push({id:p.id,name:p.name,spec:'',unit:'',net:book.net,cost:book.missing?null:book.cost,rows:book.count});
     }
     sample=OperatingWorkbook.productHighlights(items);
   }
@@ -117,7 +117,7 @@ function decisionProductPanel(c) {
     const info=[];
     if(item.quantity!=null)info.push('销售数量 '+financeNumber.format(item.quantity)+unit);
     if(item.cost!=null && item.net>0)info.push(marginLabel+'率 '+financeNumber.format(100*(item.net-item.cost)/item.net)+'%');
-    return `<div><dt>${title}</dt><dd><b>${esc(item.name)}</b> ${esc(item.spec||'')}<strong>${financeMoney(val)}</strong></dd><small>${esc(info.join(' · '))}</small></div>`;
+    return `<div><dt>${title}</dt><dd>${trialPickButton(trialMatch(item),item.name,[item.name,item.spec].filter(Boolean).join(' '))} ${esc(item.spec||'')}<strong>${financeMoney(val)}</strong></dd><small>${esc(info.join(' · '))}</small></div>`;
   }
   const help=excel?'商品毛利为净销售额减已售进货成本，包装、手续费等另计。':'账本贡献扣除记录成本及已知报损。仅比较账本有记录的商品。';
   return `<section class="dc-panel dc-products"><h2>哪款商品值得盯？</h2><p>${excel?'经营 Excel':'收银账本'} · ${sample.count} 款 · ${sample.rows} 行有商品明细</p>
@@ -182,10 +182,11 @@ function decisionPage() {
     $(kind==='sales'?'#decision-projection':'#decision-cut-result').innerHTML=decisionOutcome(r,draft.result,decisionAfterLabel(c.a),draft.error)+(draft.result&&draft.hurdle?'<small>'+draft.hurdle+'</small>':'');
     event.target.closest('section').querySelector('[data-act=decision-save]').disabled=!draft.result||!draft.changed;
   };
-  return `<section class="dc-page"><div class="dc-head"><h1>决策看板</h1><button class="secondary" data-act="fi-scope" aria-label="切换月份和门店">${esc(c.month)} · ${esc(c.store||'全部门店')} ▾</button></div>
+  return `<section class="dc-page"><div class="dc-head"><h1>决策看板</h1><div class="dc-actions"><button class="secondary" data-act="peer-dialog">${window.pricePilotPaired?'已连电脑账本':'双端账本'}</button><button class="secondary" data-act="fi-scope" aria-label="切换月份和门店">${esc(c.month)} · ${esc(c.store||'全部门店')} ▾</button></div></div><small id="peer-live" role="status"></small>
   ${decisionMetrics(c,r,previous)}
   ${lastPlan?`<div class="dc-saved"><b>上月定的方案，这个月做到了吗？</b><span>${esc(lastPlan.text)}。原预计经营结余 ${decisionProfit(lastPlan.cash)}。</span><span>${r.cash==null?'补齐本月账目即可对照。':!decisionComparable(c.a,lastPlan,'cash')?'两个月成本口径不同，请先核对。':'本月实际比当时预计'+decisionDelta(r.cash-lastPlan.cash)+'。请核对实际执行情况。'}</span></div>`:''}
   ${empty?'':`<div class="dc-grid">${decisionExpenses(c,r)}${decisionProductPanel(c)}</div>`}
+  ${trialBoard(c)}
   ${decisionScenario(c,r,advice)}<div id="decision-saved" role="status">${decisionSaved(c.entry.decisionPlan)}</div>
   <details class="dc-floor-details"><summary>核对本月销售额与两条保本线</summary>${decisionFloors(r,c.a.ownerMode==='exclude')}</details>${decisionBasis(c,r)}</section>`;
 }

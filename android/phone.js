@@ -30,6 +30,11 @@ window.pricePilotRequest = async (route, options = {}) => {
     let value;
     if (route === '/api/workspace') {
       value = await nativeCall(options.method === 'PUT' ? 'saveWorkspace' : 'readWorkspace', input);
+      window.pricePilotPaired=!!value.paired;
+    } else if (route.startsWith('/api/sync/')) {
+      const op=route.slice('/api/sync/'.length);
+      if(!['revision','status','join','leave','sale'].includes(op))throw Error('手机没有这个共享操作。');
+      value=await nativeCall('shared-'+op,input);
     } else if (route.startsWith('/api/comparison/')) {
       value = await comparison(route.slice('/api/comparison/'.length),input);
     } else if (route.startsWith('/api/ai/')) {

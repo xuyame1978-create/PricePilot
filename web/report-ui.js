@@ -267,13 +267,13 @@ function observedTrials(p) {
     <p class="footnote">使用记录当时的成本，包含有缺货的时段。下一轮建议另按当前成本和可比时段计算。</p></details>`:'';
 }
 
-function productStudy(p,store=''){
+function productStudy(p,store='',evidence=false){
   const g=p.garment,d=p.report?.advisor?.decision,f=p.report?.advisor?.facts;
   const fee=g?.feeBps??d?.fee??p.report?.feeBps??0,cost=g?Garment.trialTerms(g)?.variable:p.cost;
   const margin=f?.margin?PP.money(f.margin):0;
   const minimum=cost!=null && margin && fee+margin<10000?Math.ceil(cost*10000/(10000-fee-margin)):0;
   const candidates=g?PP.pricingOptions(g.description).prices:d?.options?.map(o=>o.price)||[];
-  return {cost,fee,candidates,unit:g?'件':p.report?.unit||'件',study:Demand.evaluate(p,{cost,fee,minimum,candidates,store})};
+  return {cost,fee,candidates,unit:g?'件':p.report?.unit||'件',study:Demand.evaluate(p,{cost,fee,minimum,candidates,store,evidence})};
 }
 function demandPanel(study,unit,base,fee,cost,candidates=[]){
   if(!study)return '';

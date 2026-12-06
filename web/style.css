@@ -44,6 +44,11 @@
 .dc-costs li {margin:8px 0}.dc-costs li>div:first-child,.dc-products dd {display:flex;align-items:baseline;gap:8px;justify-content:space-between}
 .dc-costs .dc-track {height:4px}.dc-costs i {background:#839fdf}
 .dc-bridge {border-top:1px solid var(--line);padding-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;color:var(--muted);font-size:.85rem}
+.trial-menu {display:flex;flex-wrap:wrap;gap:6px 14px;max-height:10rem;overflow:auto}
+.trial-choice {margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.trial-choice h3,.trial-choice p {margin:6px 0}.trial-proof {margin:12px 0}
+.trial-verdict b {color:var(--accent);margin-right:10px}
+#modal-content details svg {max-width:100%;height:auto}
 .dc-products dl {margin:8px 0}.dc-products dl>div {padding:6px 0;border-bottom:1px solid var(--line)}
 .dc-products dt {font-size:.8rem;color:var(--muted)}.dc-products dd {margin:0;flex-wrap:wrap;justify-content:flex-start}.dc-products dd strong {margin-left:auto}
 .dc-panel .dc-note {margin:16px 0}.dc-decision>h2 {margin:18px 0 10px}

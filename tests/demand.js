@@ -35,6 +35,13 @@ const header='source_name,collected_at,store_id,business_date,product_id,product
 const csv=[header,...rows.map(r=>['POS','2026-12-05T22:00:00+08:00',r.store,r.date,'shirt',product.name,'CNY',r.price/100,r.units,0,0,r.net/100,60*r.units,'false','整日','full',0].join(','))].join('\n');
 const imported=PP.salesCsv(csv,product.name);
 assert.equal(study(imported).price,10000);
+const wholeDay={...zero,period:{...zero.period,label:'整日'}};
+assert.equal(study([...imported,zero]).price,10000);
+const mixed=D.evaluate({records:[...imported,wholeDay]},{cost:6000,store:'甲店',evidence:true});
+assert.equal(mixed.price,13000);
+assert.equal(mixed.groups[0].levels[0].n,3);
+assert(mixed.groups[0].levels[0].recordIds.includes(zero.id));
+assert.equal(study([...imported,{...zero,store:'乙店'}],{store:'甲店'}).price,10000);
 assert.equal(study([...imported,{...imported[0],list:9000}]).price,null);
 assert.equal(study([...imported,rows[0]]).price,null);
 assert.equal(study(imported.map((r,i)=>i<2?{...r,sku:'other'}:r)).price,null);
