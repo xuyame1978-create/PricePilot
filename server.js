@@ -21,6 +21,7 @@ const routes = {
   '/workbook-ui.js':'web/workbook-ui.js',
   '/finance.js': 'web/finance.js',
   '/finance-ui.js': 'web/finance-ui.js',
+  '/decision-ui.js': 'web/decision-ui.js',
   '/store-ui.js': 'web/store-ui.js',
   '/hcmp.js': 'web/hcmp.js',
   '/demand.js': 'web/demand.js',

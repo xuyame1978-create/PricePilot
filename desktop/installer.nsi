@@ -49,6 +49,7 @@ FunctionEnd
   !insertmacro ${action} "web" "${ROOT}\web" "workbook-ui.js"
   !insertmacro ${action} "web" "${ROOT}\web" "finance.js"
   !insertmacro ${action} "web" "${ROOT}\web" "finance-ui.js"
+  !insertmacro ${action} "web" "${ROOT}\web" "decision-ui.js"
   !insertmacro ${action} "web" "${ROOT}\web" "store-ui.js"
   !insertmacro ${action} "web" "${ROOT}\web" "hcmp.js"
   !insertmacro ${action} "web" "${ROOT}\web" "demand.js"

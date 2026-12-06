@@ -1,0 +1,37 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const Finance=require('../web/finance');
+const ctx=vm.createContext({Finance,financeMoney:n=>(n/100).toFixed(2)});
+vm.runInContext(fs.readFileSync(require.resolve('../web/decision-ui'),'utf8'),ctx);
+const book={count:0,stamp:'0/0/0/0'};
+const base=Object.fromEntries([...Finance.monthly,...Finance.fixed].map(k=>[k,'0']));
+Object.assign(base,{revenue:'1000',goods:'500',rent:'400',ownerMode:'monthly',ownerMonth:'120',paid:'0',assetMode:'monthly',dep:'30'});
+function calculate(overrides={}) {
+  const a={...base,...overrides}, r=Finance.calculate(a,book);
+  return {r,advice:ctx.decisionAdvice({a,book},r)};
+}
+const {r,advice}=calculate();
+assert.equal(r.cash,10000);
+assert.equal(r.economic,-5000);
+assert.equal(advice.amount,110000);
+assert.equal(ctx.decisionProjection(r,advice.amount).economic,0);
+assert.equal(ctx.decisionProjection(r,r.revenue).cash,r.cash);
+assert.equal(ctx.decisionProjection(r,-1),null);
+assert.equal(ctx.decisionProjection(r,null),null);
+assert.equal(calculate({revenueMode:'ledger',ledgerStamp:'old'}).advice.index,0);
+assert.equal(calculate({goods:''}).advice.index,1);
+assert.equal(calculate({rent:''}).advice.index,2);
+assert.equal(calculate({ownerMode:''}).advice.index,3);
+assert.equal(calculate({assetMode:''}).advice.index,4);
+assert.equal(calculate({rent:'600'}).advice.amount,120000);
+assert.equal(calculate({revenue:'0'}).advice.index,0);
+assert.equal(calculate({goods:'1000'}).advice.index,1);
+const loss=calculate({goods:'1100'});
+assert.equal(loss.advice.index,1);
+assert.equal(ctx.decisionProjection(loss.r,120000).cash,-52000);
+const excluded=calculate({ownerMode:'exclude'});
+assert.match(excluded.advice.title,/计入折旧/);
+assert.equal(excluded.advice.amount,90000);
+console.log('Decision dashboard: missing inputs, break-even, projected profit and excluded labor passed.');

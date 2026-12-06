@@ -242,7 +242,7 @@ function render(dest) {
   if (typeof stopPhotoCamera === 'function') stopPhotoCamera();
   const p = current();
   page = dest || location.hash.slice(1) || 'interview';
-  const pages = [...garmentPages, 'workbook','interview','overview','price-compare','price-api','home', 'products', 'compare', 'review', 'report'];
+  const pages = [...garmentPages, 'workbook','interview','decisions','overview','price-compare','price-api','home', 'products', 'compare', 'review', 'report'];
   if (page === 'scenarios') history.replaceState(null, '', '#interview');
   if (!pages.includes(page)) page = 'interview';
   const nav = garmentPages.includes(page) ? 'products' : { workbook:'interview', report: 'price-compare', compare: 'products', 'price-api': 'price-compare' }[page] || page;
@@ -252,8 +252,9 @@ function render(dest) {
   });
   if (modal.open) modal.close();
   const overview = page === 'overview' ? storeOverviewData() : null;
+  main.oninput=null;
   main.innerHTML = garmentPages.includes(page) ? garmentPage(page,p) :
-    page === 'workbook' ? workbookPage() : page === 'interview' ? interviewPage() : page === 'overview' ? storeOverview(overview) :
+    page === 'workbook' ? workbookPage() : page === 'interview' ? interviewPage() : page === 'decisions' ? decisionPage() : page === 'overview' ? storeOverview(overview) :
     ['price-compare','price-api'].includes(page) ? '<p role="status">正在读取比价接口设置…</p>' :
     page === 'home'
       ? advisorPanel()
@@ -282,6 +283,19 @@ function refreshResult(p) {
   main.querySelector('.error').textContent = '';
 }
 async function act(action, el) {
+  if(action==='decision-step'){
+    interviewContext().entry.step=Number(el.dataset.step);
+    go('interview');
+    await persist();
+    return;
+  }
+  if(action==='decision-target'){
+    const field=$('#decision-sales');
+    field.value=el.dataset.value;
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+    field.focus();
+    return;
+  }
   if(action==='wb-start')return go('workbook');
   if(action==='wb-discard'&&!workbookDraft?.busy){workbookDiscard();go('interview');return;}
   if(action==='wb-apply')return workbookApply();

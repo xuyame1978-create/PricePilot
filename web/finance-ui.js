@@ -93,7 +93,7 @@ function interviewPage(){
     <section class="fi-guide" aria-label="首次使用指引"><h2>算清这家店一个月赚多少，以及销售额要达到多少才能保本</h2>
     <ol><li><b>1　准备经营数据</b><span>有销售或费用表，直接导入；没有表也能继续访谈。</span><button type="button" class="primary" data-act="wb-start">${workbookDraft?.file?'继续核对 Excel':'导入经营 Excel'}</button></li>
     <li><b>2　核对并补充</b><span>确认月份、门店和各项成本，只补表里缺少的数字。</span><button type="button" class="text" data-act="fi-next-missing">进入七步访谈 →</button></li>
-    <li><b>3　查看盈亏</b><span>对照经营结余、计入老板工时后的收益和保本线。</span><button type="button" class="text" data-act="fi-result">查看测算结果 →</button></li></ol></section>
+    <li><b>3　查看盈亏</b><span>看本月盈亏、保本差额，以及下一步该先核对什么。</span><a href="#decisions">打开决策看板 →</a></li></ol></section>
     <nav class="fi-steps" aria-label="经营访谈问题">${Finance.sections.map((label,i)=>`<button data-act="fi-step" data-step="${i}" ${s===i?'aria-current="step"':''}>${i+1}. ${label}</button>`).join('')}</nav>
     <div class="fi-layout"><section class="fi-card"><p class="fi-io">输入 · ${Finance.sections[s]}</p><p class="fi-intro">${financeTopics[s][1]}</p>
     <p id="fi-feedback" class="error" role="status"></p><div id="fi-answers">${interviewModes(c)}<div class="fi-grid">${keys.map(k=>interviewField(c,k)).join('')}</div>${s===6?interviewRecovery(c):''}</div>
@@ -162,7 +162,7 @@ async function financeAction(action,el){
   if(action==='fi-scope'){
     const stores=new Set([...db.products,...(db.trash||[])].flatMap(p=>(p.records||[]).filter(r=>!r.demo).map(r=>r.store)));
     Object.keys(c.root.cases).forEach(key=>stores.add(JSON.parse(key)[1]));
-    dialog('选择诊断月份和门店',`<form id="fi-scope"><label class="field">核算月份<input type="month" required name="month" value="${esc(c.month)}"></label><label class="field">门店名称（留空合计全部门店）<input name="store" list="fi-stores" maxlength="100" value="${esc(c.store)}"></label><datalist id="fi-stores">${[...stores].filter(Boolean).map(s=>`<option value="${esc(s)}"></option>`).join('')}</datalist><p>每个门店、每个月分别保存进度。</p>${errLine}<button class="primary">打开这份访谈</button></form>`);return;
+    dialog('选择诊断月份和门店',`<form id="fi-scope"><label class="field">核算月份<input type="month" required name="month" value="${esc(c.month)}"></label><label class="field">门店名称（留空合计全部门店）<input name="store" list="fi-stores" maxlength="100" value="${esc(c.store)}"></label><datalist id="fi-stores">${[...stores].filter(Boolean).map(s=>`<option value="${esc(s)}"></option>`).join('')}</datalist><p>每个门店、每个月分别保存进度。</p>${errLine}<button class="primary">查看所选月份和门店</button></form>`);return;
   }
   if(action==='fi-result'){$('#fi-result').focus();$('#fi-result').scrollIntoView({block:'center'});return;}
   if(action==='fi-read'){await financeRead(c,el);return;}
@@ -202,5 +202,5 @@ async function financeSubmit(form,v){
     if(c.key!==form.dataset.key||c.entry.step!==Number(form.dataset.step))throw Error('访谈已切换，请重新识别。');
     for(const k of interviewFields(c))if(Object.hasOwn(v,k)&&Finance.numeric(k,v[k])!=null){c.a[k]=v[k];if(c.entry.sources)delete c.entry.sources[k];}
   }
-  render('interview');await persist();
+  render(page==='decisions'?'decisions':'interview');await persist();
 }
