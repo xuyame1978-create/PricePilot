@@ -1342,3 +1342,7 @@ dialog:has(.wb-preview) {width:min(94vw,860px)}
   .garment-fields,.garment-cards{grid-template-columns:1fr}
   .garment-steps{gap:6px 12px}
 }
+
+.wb-page {max-width:1000px;margin:auto}
+.wb-page > .store-links {margin:16px 0}
+.wb-page [hidden] {display:none}

@@ -1,6 +1,28 @@
 'use strict';
 const assert=require('node:assert/strict');
 const X=require('../web/sheetjs'),W=require('../web/workbook');
+// Exercise the same message protocol the import page uses when switching shops.
+{
+  const context={XLSX:X,OperatingWorkbook:W,importScripts(){},self:{}};
+  let reply;
+  context.self.postMessage=value=>{reply=value;};
+  const fs=require('node:fs'),vm=require('node:vm');
+  vm.runInNewContext(fs.readFileSync(require.resolve('../web/workbook-worker'),'utf8'),context);
+  const send=data=>{context.self.onmessage({data});assert.equal(reply.error,undefined);return reply;};
+  const load=(shops,store)=>{
+    const file=X.utils.book_new();
+    X.utils.book_append_sheet(file,X.utils.aoa_to_sheet([['月份','门店','净销售额'],...shops.map(s=>['2026-11',s,1])]),'明细');
+    return send({id:1,file:X.write(file,{type:'buffer',bookType:'xlsx'}),scope:{month:'2026-10',store}});
+  };
+  const single=load(Array(65).fill('饮品店'),'服装店');
+  assert.equal(single.scope.store,'饮品店');assert.equal(single.scope.month,'2026-11');
+  assert.equal(single.preview[0].rows.length,50);assert.equal(single.totals.results[0].cents,6500);
+  const multi=load(['甲店','乙店'],'其他门店');
+  assert.equal(multi.scope.store,'');assert.equal(multi.totals.results[0].cents,200);
+  const filtered=send({id:2,scope:{month:'2026-11',store:'乙店'},settings:[{reverse:false}]});
+  assert.equal(filtered.totals.results[0].cents,100);
+  assert.equal(load(['甲店','乙店'],'甲店').scope.store,'甲店');
+}
 const book=X.utils.book_new();
 function sheet(name,data){X.utils.book_append_sheet(book,X.utils.aoa_to_sheet(data),name);}
 sheet('销售',[['门店经营销售表'],['日期','门店','商品','数量','实际成交单价','进货单价','退款金额'],

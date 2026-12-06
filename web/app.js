@@ -3,7 +3,6 @@ const $ = (s) => document.querySelector(s);
 const main = $('#app'),
   modal = $('#modal'),
   content = $('#modal-content');
-modal.addEventListener('close',()=>{if(!modal.open)workbookDraft=null;});
 const { cash, compact } = PP;
 const esc = (value) =>
   String(value ?? '').replace(
@@ -243,10 +242,10 @@ function render(dest) {
   if (typeof stopPhotoCamera === 'function') stopPhotoCamera();
   const p = current();
   page = dest || location.hash.slice(1) || 'interview';
-  const pages = [...garmentPages, 'interview','overview','price-compare','price-api','home', 'products', 'compare', 'review', 'report'];
+  const pages = [...garmentPages, 'workbook','interview','overview','price-compare','price-api','home', 'products', 'compare', 'review', 'report'];
   if (page === 'scenarios') history.replaceState(null, '', '#interview');
   if (!pages.includes(page)) page = 'interview';
-  const nav = garmentPages.includes(page) ? 'products' : { report: 'price-compare', compare: 'products', 'price-api': 'price-compare' }[page] || page;
+  const nav = garmentPages.includes(page) ? 'products' : { workbook:'interview', report: 'price-compare', compare: 'products', 'price-api': 'price-compare' }[page] || page;
   document.querySelectorAll('nav a').forEach(a => {
     if (a.hash === '#' + nav) a.setAttribute('aria-current','page');
     else a.removeAttribute('aria-current');
@@ -254,7 +253,7 @@ function render(dest) {
   if (modal.open) modal.close();
   const overview = page === 'overview' ? storeOverviewData() : null;
   main.innerHTML = garmentPages.includes(page) ? garmentPage(page,p) :
-    page === 'interview' ? interviewPage() : page === 'overview' ? storeOverview(overview) :
+    page === 'workbook' ? workbookPage() : page === 'interview' ? interviewPage() : page === 'overview' ? storeOverview(overview) :
     ['price-compare','price-api'].includes(page) ? '<p role="status">正在读取比价接口设置…</p>' :
     page === 'home'
       ? advisorPanel()
@@ -268,6 +267,7 @@ function render(dest) {
               ? compare(p)
               : review(p);
   main.className = 'page-' + page;
+  if(page==='workbook')workbookDraw();
   if(page==='interview')financeRefresh(interviewContext());
   if (window.pricePilotDesktop) window.pricePilotDesktop.showPage(page,nav,overview);
   if (page === 'price-compare' || page === 'price-api') loadComparisonPage(page);
@@ -282,7 +282,8 @@ function refreshResult(p) {
   main.querySelector('.error').textContent = '';
 }
 async function act(action, el) {
-  if(action==='wb-start')return workbookStart();
+  if(action==='wb-start')return go('workbook');
+  if(action==='wb-discard'&&!workbookDraft?.busy){workbookDiscard();go('interview');return;}
   if(action==='wb-apply')return workbookApply();
   if(action.startsWith('fi-'))return financeAction(action,el);
   const p = current();
@@ -479,8 +480,8 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', async (e) => {
   try {
-    if(modal.open && e.target.id==='wb-file'){await workbookLoad(e.target);return;}
-    if(modal.open && e.target.closest('.wb-preview')){workbookChange(e.target);return;}
+    if(page==='workbook' && e.target.id==='wb-file'){await workbookLoad(e.target);return;}
+    if(page==='workbook' && e.target.closest('.wb-preview')){workbookChange(e.target);return;}
     if (modal.open && e.target.id === 'file') {
       const f = e.target.files[0];
       if (f) {

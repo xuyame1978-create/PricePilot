@@ -91,7 +91,7 @@ function interviewPage(){
   const heading=s===0 && c.month===new Date(new Date().getFullYear(),new Date().getMonth()-1,1).toLocaleDateString('sv-SE').slice(0,7)?'上个月，你的店实际卖了多少钱？':financeTopics[s][0];
   return `<section class="fi-page"><header class="fi-heading"><div><p>门店经营访谈</p><h1>${heading}</h1></div><button class="secondary" data-act="fi-scope">${esc(c.month)} · ${esc(c.store||'全部门店')} ▾</button></header>
     <section class="fi-guide" aria-label="首次使用指引"><h2>算清这家店一个月赚多少，以及销售额要达到多少才能保本</h2>
-    <ol><li><b>1　准备经营数据</b><span>有销售或费用表，直接导入；没有表也能继续访谈。</span><button type="button" class="primary" data-act="wb-start">导入经营 Excel</button></li>
+    <ol><li><b>1　准备经营数据</b><span>有销售或费用表，直接导入；没有表也能继续访谈。</span><button type="button" class="primary" data-act="wb-start">${workbookDraft?.file?'继续核对 Excel':'导入经营 Excel'}</button></li>
     <li><b>2　核对并补充</b><span>确认月份、门店和各项成本，只补表里缺少的数字。</span><button type="button" class="text" data-act="fi-next-missing">进入七步访谈 →</button></li>
     <li><b>3　查看盈亏</b><span>对照经营结余、计入老板工时后的收益和保本线。</span><button type="button" class="text" data-act="fi-result">查看测算结果 →</button></li></ol></section>
     <nav class="fi-steps" aria-label="经营访谈问题">${Finance.sections.map((label,i)=>`<button data-act="fi-step" data-step="${i}" ${s===i?'aria-current="step"':''}>${i+1}. ${label}</button>`).join('')}</nav>

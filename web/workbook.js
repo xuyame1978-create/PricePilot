@@ -1,7 +1,7 @@
 'use strict';
 // Local workbook intake. Only confirmed period totals are written to an interview.
 const OperatingWorkbook=(()=>{
-  const xlsx=typeof module==='object'&&module.exports?require('./sheetjs'):XLSX;
+  const xlsx=typeof module==='object'&&module.exports?require('./sheetjs'):globalThis.XLSX;
   const names={
     date:['月份','日期','销售日期','营业日期','交易日期','业务日期','记账日期','所属月份','付款日期','统计月份','时间','交易时间'],
     store:['门店','门店名称','店铺','店名','分店','店铺名称'],

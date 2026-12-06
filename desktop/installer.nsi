@@ -45,6 +45,7 @@ FunctionEnd
   !insertmacro ${action} "web" "${ROOT}\web" "sheetjs.js"
   !insertmacro ${action} "web" "${ROOT}\web" "SheetJS-LICENSE.txt"
   !insertmacro ${action} "web" "${ROOT}\web" "workbook.js"
+  !insertmacro ${action} "web" "${ROOT}\web" "workbook-worker.js"
   !insertmacro ${action} "web" "${ROOT}\web" "workbook-ui.js"
   !insertmacro ${action} "web" "${ROOT}\web" "finance.js"
   !insertmacro ${action} "web" "${ROOT}\web" "finance-ui.js"

@@ -17,6 +17,7 @@ const routes = {
   '/app.js': 'web/app.js',
   '/sheetjs.js':'web/sheetjs.js',
   '/workbook.js':'web/workbook.js',
+  '/workbook-worker.js':'web/workbook-worker.js',
   '/workbook-ui.js':'web/workbook-ui.js',
   '/finance.js': 'web/finance.js',
   '/finance-ui.js': 'web/finance-ui.js',
