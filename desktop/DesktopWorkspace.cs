@@ -70,7 +70,6 @@ internal sealed class DesktopNavigation : TableLayoutPanel
         AddRow(brand,64);
         Entry("经营访谈","interview");
         Entry("经营总览","overview");
-        Entry("销量看板","scenarios");
         Entry("商品比价","price-compare");
         Entry("新品定价","home");
         Entry("商品账本","products");

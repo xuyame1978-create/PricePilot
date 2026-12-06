@@ -1,4 +1,6 @@
 'use strict';
+const financeNumber = new Intl.NumberFormat('zh-CN',{maximumFractionDigits:2});
+const financeMoney = cents => '¥'+financeNumber.format(cents/100);
 const financeTopics=[
   ['这个月实际卖了多少钱？','先选要核算的门店和月份。把现金、扫码和平台订单放在同一口径下核对。'],
   ['为了卖出这些商品，花了多少钱？','多商品店可汇总各商品实际成本。只有代表商品资料时，也可以先估算。'],
@@ -36,10 +38,10 @@ function interviewField(c,k){
 function interviewChoice(name,label,value,opts){
   return `<label class="fi-choice">${label}<select name="${name}">${opts.map(([v,s])=>`<option value="${v}" ${v===value?'selected':''}>${s}</option>`).join('')}</select></label>`;
 }
-function interviewValue(n){return n==null?'待补资料':boardMoney(n);}
+function interviewValue(n){return n==null?'待补资料':financeMoney(n);}
 function interviewResult(c){
   const r=Finance.calculate(c.a,c.book);
-  const amount=(n,id)=>`<strong id="${id}" class="${n<0?'fi-negative':n>0?'fi-positive':''}">${n==null?'待补资料':(n===0?'持平':n>0?'盈利 ':'亏损 ')+(n===0?'':boardMoney(Math.abs(n)))}</strong>`;
+  const amount=(n,id)=>`<strong id="${id}" class="${n<0?'fi-negative':n>0?'fi-positive':''}">${n==null?'待补资料':(n===0?'持平':n>0?'盈利 ':'亏损 ')+(n===0?'':financeMoney(Math.abs(n)))}</strong>`;
   const missing=[];
   if(r.revenue==null)missing.push([0,'核对销售额']);
   if(r.contribution==null)missing.push([1,'补商品成本']);
@@ -53,9 +55,9 @@ function interviewResult(c){
     <p class="fi-basis">${basis}。经营结余与银行账户余额可能不同。</p>
     ${missing.length?`<div class="fi-needed">${missing.map(([s,l])=>`<button type="button" data-act="fi-step" data-step="${s}">${l} →</button>`).join('')}</div>`:''}
     <details><summary>查看计算依据和保本线</summary><dl>${[['净销售额',r.revenue],['减去变动成本后的贡献',r.contribution],['固定经营开支',r.overhead],['老板劳动补计',r.labor],['本月折旧',r.dep],['现金成本口径保本销售额',r.cashFloor],['经济成本口径保本销售额',r.economicFloor]].map(([k,n])=>`<div><dt>${k}</dt><dd>${interviewValue(n)}</dd></div>`).join('')}</dl>
-    <p>销售安全边际（当前销售额高出保本线的比例）：现金口径 ${r.cashSafety==null?'待核对':boardNumber.format(100*r.cashSafety)+'%'}，经济口径 ${r.economicSafety==null?'待核对':boardNumber.format(100*r.economicSafety)+'%'}。</p>
+    <p>销售安全边际（当前销售额高出保本线的比例）：现金口径 ${r.cashSafety==null?'待核对':financeNumber.format(100*r.cashSafety)+'%'}，经济口径 ${r.economicSafety==null?'待核对':financeNumber.format(100*r.economicSafety)+'%'}。</p>
     ${r.cashUnits!=null?`<p>代表商品保本销量：现金口径至少 ${r.cashUnits} 份，经济口径 ${r.economicUnits==null?'待核对':'至少 '+r.economicUnits+' 份'}。</p>`:''}
-    ${r.recoveryTarget!=null?`<p>按剩余租期收回净开店投入，每月销售额需达 ${boardMoney(r.recoveryTarget)}（计老板劳动，投资额中已有的资产不再重复扣折旧）。</p>`:''}
+    ${r.recoveryTarget!=null?`<p>按剩余租期收回净开店投入，每月销售额需达 ${financeMoney(r.recoveryTarget)}（计老板劳动，投资额中已有的资产不再重复扣折旧）。</p>`:''}
     <p>${r.margin!=null&&r.margin<=0?'当前销售贡献率不为正，增加销售额无法覆盖额外的固定开支。':'保本销售额按本月贡献率和费用结构测算。'}</p></details>
     <a href="#overview">查看账本经营总览 →</a>`;
 }
@@ -63,15 +65,15 @@ function interviewModes(c){
   const {entry,a,book}=c;
   if(entry.step===0){
     const excel=c.a.revenueMode!=='ledger'&&c.entry.sources?.revenue;
-    const summary=excel?'已从 Excel 填入本月净销售额 '+interviewValue(Finance.numeric('revenue',c.a.revenue))+'。':book.count?`账本中有 ${book.count} 条销售记录，净销售额 ${boardMoney(book.net)}。`:'账本里没有这个月、这个范围的销售记录。';
-    return `<div class="fi-ledger"><b>${summary}</b>${book.count?`<p>${excel?'商品账本另有 '+book.count+' 条记录，净销售额 '+boardMoney(book.net)+'。':''}请核对是否包含该范围内全部商品、渠道和退款。</p><button type="button" class="secondary" data-act="fi-ledger">确认覆盖完整，采用账本金额</button>`:''}</div>
+    const summary=excel?'已从 Excel 填入本月净销售额 '+interviewValue(Finance.numeric('revenue',c.a.revenue))+'。':book.count?`账本中有 ${book.count} 条销售记录，净销售额 ${financeMoney(book.net)}。`:'账本里没有这个月、这个范围的销售记录。';
+    return `<div class="fi-ledger"><b>${summary}</b>${book.count?`<p>${excel?'商品账本另有 '+book.count+' 条记录，净销售额 '+financeMoney(book.net)+'。':''}请核对是否包含该范围内全部商品、渠道和退款。</p><button type="button" class="secondary" data-act="fi-ledger">确认覆盖完整，采用账本金额</button>`:''}</div>
       ${a.revenueMode==='ledger'?`<p>${a.ledgerStamp===book.stamp?'已确认使用账本':'账本已变化，请重新确认'}。 <button type="button" class="text" data-act="fi-manual">改为手填全店净销售额</button></p>`:''}`;
   }
   if(entry.step===1){
     const options=[['actual','按全店本月已售商品的实际总成本'],['unit','按一款代表商品估算全店']];
     if((a.revenueMode==='ledger' && a.ledgerStamp===book.stamp && book.count && !book.missing)||a.costMode==='ledger')options.unshift(['ledger','使用已确认范围的账本成本']);
     return interviewChoice('costMode','你的商品成本用哪种口径？',a.costMode||'actual',options)+
-      (a.costMode==='ledger'?`<p>账本所记成本（含已知报损）${book.missing?'有 '+book.missing+' 条待补':boardMoney(book.cost)}。若销售范围或金额发生变化，先回到销售额重新核对。</p>`:'');
+      (a.costMode==='ledger'?`<p>账本所记成本（含已知报损）${book.missing?'有 '+book.missing+' 条待补':financeMoney(book.cost)}。若销售范围或金额发生变化，先回到销售额重新核对。</p>`:'');
   }
   if(entry.step===3)return interviewChoice('ownerMode','你希望怎样核算自己的劳动？',a.ownerMode||'',[['','请选择'],['monthly','直接填写每月替代工资'],['hourly','按每天工时、工作天数和时薪估算'],['exclude','我确认这次暂不计自己的劳动成本']]);
   if(entry.step===4)return interviewChoice('assetMode','这家店的折旧怎样核算？',a.assetMode||'',[['','请选择'],['items','按装修和设备分别估算'],['monthly','我有本月的折旧金额'],['none','确认本月没有应计折旧']]);
@@ -81,7 +83,7 @@ function interviewRecovery(c){
   const r=Finance.calculate(c.a,c.book);
   const months=Finance.flows(c.a.flows)?.length;
   return `<label class="fi-field"><span>从开业第一个月起，每月净现金流分别是多少元？</span><small>按时间顺序填，用逗号或换行分隔。净流出写负数，确实为零写 0。已包含进货付款、工资、税费等日常收支，开店投入单列。</small><textarea name="flows" rows="3" maxlength="6000">${esc(c.a.flows||'')}</textarea></label>
-    <div class="fi-recovery"><b>开店投入 ${interviewValue(r.initial)}</b><p>${c.a.flows?.trim()&&!months?'请检查每个月的金额，保留两位以内小数。':r.balance==null?'补齐开店投入与连续现金流后，可判断截至记录末月的回收情况。':`截至第 ${months} 个月，累计收支扣除开店投入为 ${boardMoney(r.balance)}。首次回本：${r.payback==null?'尚未达到':'约 '+boardNumber.format(r.payback)+' 个月'}。`}</p><p>租约期末预计可回收 ${interviewValue(r.recovery)}；在实际收到前单列。</p></div>`;
+    <div class="fi-recovery"><b>开店投入 ${interviewValue(r.initial)}</b><p>${c.a.flows?.trim()&&!months?'请检查每个月的金额，保留两位以内小数。':r.balance==null?'补齐开店投入与连续现金流后，可判断截至记录末月的回收情况。':`截至第 ${months} 个月，累计收支扣除开店投入为 ${financeMoney(r.balance)}。首次回本：${r.payback==null?'尚未达到':'约 '+financeNumber.format(r.payback)+' 个月'}。`}</p><p>租约期末预计可回收 ${interviewValue(r.recovery)}；在实际收到前单列。</p></div>`;
 }
 
 function interviewPage(){

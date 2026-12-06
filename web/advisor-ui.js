@@ -6,6 +6,15 @@ function rememberConversation(){
   conversation.messages=conversation.messages.slice(-16);
   try{sessionStorage.setItem('pricing-chat-v1',JSON.stringify(conversation));}catch{}
 }
+async function saveLatestPricing(result) {
+  const last=db.latestPricing;
+  db.latestPricing={facts:result.facts,decision:result.decision,model:result.model,warning:result.warning,demandInitialWarning:result.demandInitialWarning,sourceId:conversation.sourceId,competition:result.competition};
+  db.resumeLatestPricing=true;
+  if(last?.facts?.product===result.facts.product && last.facts.serving===result.facts.serving && last.curveSettings)
+    db.latestPricing.curveSettings=last.curveSettings;
+  await persist();
+}
+
 function decisionText(d,f){
   if(!d?.price)return '尚缺报价和成本。';
   return `${f.product} ${f.serving||''}试卖 ${compact(d.price)} 元/${d.unit}。${d.basis}。`+
@@ -96,7 +105,7 @@ function decisionCard(result){
     ${conditionalEvidence(d.conditionalOffers)}
     ${d.cost!=null?`<p>成本目标价 = 单份变动成本 ÷（1 − 手续费率 − 目标贡献率），向上取整到分。${d.target!=null?'本次成本目标价 '+compact(d.target)+' 元。':''}${d.demand?.price?'本次由本店销量和时段贡献选价，成本目标价仅供对照。':d.packAnchor!=null?'普通同数量报价用于在满足目标的候选价中选档。':'有行情时取参照价与成本目标价中较高的一项。'}固定成本另计。</p>`:''}
     </details>
-    ${d.price?`<div class="hero-actions"><button type="button" class="primary" data-act="advisor-adopt" ${conversation.saved||advisorBusy?'disabled':''}>${conversation.saved?'已存入商品账本':'采用这个试卖价'}</button>${boardButton(conversation.saved && conversation.sourceId?'product-'+conversation.sourceId:'chat')}</div>`:''}</section>`;
+    ${d.price?`<div class="hero-actions"><button type="button" class="primary" data-act="advisor-adopt" ${conversation.saved||advisorBusy?'disabled':''}>${conversation.saved?'已存入商品账本':'采用这个试卖价'}</button></div>`:''}</section>`;
 }
 function advisorPanel(){
   const f=conversation.facts;
@@ -161,8 +170,8 @@ async function askAdvisor(message,facts,sourceId,freshTrial=false){
     if(!r.decision && r.facts)conversation.facts=r.facts;
     trialDraft=null;
     conversation.messages.push({role:'assistant',model:r.model,text:r.reply+(r.decision?.price?'\n'+decisionText(r.decision,r.facts):'')});
-    if(r.decision?.price)await syncAdvisorBoard(r).catch(issue);
-  }catch(e){advisorError=e.message;chatDraft=direct?'':text;conversation.messages.pop();if(page==='scenarios')issue(e);}
+    if(r.decision?.price)await saveLatestPricing(r).catch(issue);
+  }catch(e){advisorError=e.message;chatDraft=direct?'':text;conversation.messages.pop();}
   finally{advisorBusy=false;rememberConversation();repaintAdvisor();}
 }
 function resumePricing(p){

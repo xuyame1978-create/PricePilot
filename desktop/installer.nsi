@@ -48,12 +48,8 @@ FunctionEnd
   !insertmacro ${action} "web" "${ROOT}\web" "finance.js"
   !insertmacro ${action} "web" "${ROOT}\web" "finance-ui.js"
   !insertmacro ${action} "web" "${ROOT}\web" "store-ui.js"
-  !insertmacro ${action} "web" "${ROOT}\web" "scenario-ui.js"
   !insertmacro ${action} "web" "${ROOT}\web" "hcmp.js"
-  !insertmacro ${action} "web" "${ROOT}\web" "profit-curve.js"
-  !insertmacro ${action} "web" "${ROOT}\web" "profit-ui.js"
   !insertmacro ${action} "web" "${ROOT}\web" "demand.js"
-  !insertmacro ${action} "web" "${ROOT}\web" "competition-ui.js"
   !insertmacro ${action} "" "${ROOT}" "photo-reader.js"
   !insertmacro ${action} "" "${ROOT}" "photo-store.js"
   !insertmacro ${action} "web" "${ROOT}\web" "photo.js"
@@ -104,6 +100,10 @@ Section "PricePilot"
     MessageBox MB_ICONSTOP "此目录已有其他桌面程序，请使用 PricePilot-T032 独立目录。" /SD IDOK
     Abort
   ${EndIf}
+  Delete "$INSTDIR\web\scenario-ui.js"
+  Delete "$INSTDIR\web\profit-ui.js"
+  Delete "$INSTDIR\web\competition-ui.js"
+  Delete "$INSTDIR\web\profit-curve.js"
   !insertmacro PayloadFiles InstallOne
   nsExec::ExecToLog '"$INSTDIR\runtime\node.exe" "$INSTDIR\desktop\migrate-workspace.js" "$LOCALAPPDATA\Programs\PricePilot" "$INSTDIR"'
   Pop $0

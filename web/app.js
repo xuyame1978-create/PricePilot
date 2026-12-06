@@ -133,7 +133,7 @@ function products() {
   const bin = trash.length
     ? `<details class="plan-summary"><summary>已删除的定价（${trash.length}）</summary>${trash.map((p) => `<p>${esc(p.name)} · ${p.prices.map(fullPrice).join(' / ')} <button data-act="restore-product" data-id="${esc(p.id)}">恢复</button></p>`).join('')}</details>`
     : '';
-  return `<div class="page-title"><h1>我的商品</h1><a href="#home" class="primary link-btn">描述新品</a></div>${cards ? `<div class="product-list">${cards}</div>` : '<p class="blank">暂无商品定价。</p>'}${bin}`;
+  return `<div class="page-title"><h1>我的商品</h1><div class="store-links">${window.pricePilotRequest ? '' : button('garment-new','服装进货定价','secondary')}<a href="#home" class="primary link-btn">描述新品</a></div></div>${cards ? `<div class="product-list">${cards}</div>` : '<p class="blank">暂无商品定价。</p>'}${bin}`;
 }
 function recordTable(rows, previewOnly = false) {
   if (!rows.length) return '<p class="blank">暂无记录。可手动记一笔，或导入收银汇总。</p>';
@@ -243,9 +243,10 @@ function render(dest) {
   if (typeof stopPhotoCamera === 'function') stopPhotoCamera();
   const p = current();
   page = dest || location.hash.slice(1) || 'interview';
-  const pages = [...garmentPages, 'interview','overview','scenarios','price-compare','price-api','home', 'products', 'compare', 'review', 'report'];
+  const pages = [...garmentPages, 'interview','overview','price-compare','price-api','home', 'products', 'compare', 'review', 'report'];
+  if (page === 'scenarios') history.replaceState(null, '', '#interview');
   if (!pages.includes(page)) page = 'interview';
-  const nav = garmentPages.includes(page) ? 'home' : { report: 'home', compare: 'products', 'price-api': 'price-compare' }[page] || page;
+  const nav = garmentPages.includes(page) ? 'products' : { report: 'price-compare', compare: 'products', 'price-api': 'price-compare' }[page] || page;
   document.querySelectorAll('nav a').forEach(a => {
     if (a.hash === '#' + nav) a.setAttribute('aria-current','page');
     else a.removeAttribute('aria-current');
@@ -254,10 +255,9 @@ function render(dest) {
   const overview = page === 'overview' ? storeOverviewData() : null;
   main.innerHTML = garmentPages.includes(page) ? garmentPage(page,p) :
     page === 'interview' ? interviewPage() : page === 'overview' ? storeOverview(overview) :
-    page === 'scenarios' ? scenarioPage() :
     ['price-compare','price-api'].includes(page) ? '<p role="status">正在读取比价接口设置…</p>' :
     page === 'home'
-      ? articleInput()
+      ? advisorPanel()
       : page === 'report'
         ? articlePage()
         : page === 'products'
@@ -268,7 +268,6 @@ function render(dest) {
               ? compare(p)
               : review(p);
   main.className = 'page-' + page;
-  if(page==='scenarios')drawProfitPanel();
   if(page==='interview')financeRefresh(interviewContext());
   if (window.pricePilotDesktop) window.pricePilotDesktop.showPage(page,nav,overview);
   if (page === 'price-compare' || page === 'price-api') loadComparisonPage(page);
@@ -286,9 +285,6 @@ async function act(action, el) {
   if(action==='wb-start')return workbookStart();
   if(action==='wb-apply')return workbookApply();
   if(action.startsWith('fi-'))return financeAction(action,el);
-  if(action.startsWith('profit-'))return profitAction(action);
-  if(action.startsWith('competition-'))return competitionAction(action,el);
-  if(action.startsWith('board-'))return boardAction(action,el);
   const p = current();
   if (action.startsWith('photo-')) return photoAction(action,el);
   if (action.startsWith('garment-')) return garmentAction(action,p,el);
@@ -313,9 +309,11 @@ async function act(action, el) {
       modal.close();
       $('#article-form')?.requestSubmit();
       break;
+    case 'article-new':
     case 'article-edit':
+      if (action === 'article-new') articleDraft = blankArticle();
       analysis = null;
-      go('home');
+      go('report');
       break;
     case 'article-cost':
       dialog(
@@ -399,11 +397,11 @@ async function act(action, el) {
       await persist();
       if (current().garment) { garmentDraft=null;go('garment-prices'); }
       else if (current().report) go('compare');
-      else startProductRecommendation(current());
+      else await startProductRecommendation(current());
       break;
     }
     case 'recommend-existing':
-      startProductRecommendation(p);
+      await startProductRecommendation(p);
       break;
     case 'detail':
       details(p, el.dataset.id);
@@ -460,7 +458,6 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('input', (e) => {
   if(e.target.closest('#fi-answers')||e.target.id==='fi-speech')financeInput(e.target);
-  if(e.target.id==='profit-slider'){selectProfitIndex(Number(e.target.value));return;}
   if(e.target.form?.id==='advisor-chat')chatDraft=e.target.value;
   if (e.target.form?.id==='garment-trial') updateTrial(e.target.form);
   if (e.target.closest('#article-use')) refreshArticleInputs(e.target.form);
@@ -496,11 +493,6 @@ document.addEventListener('change', async (e) => {
     }
     if (modal.open) return;
     if(e.target.closest('#fi-answers')){await financeChange(e.target);return;}
-    if(e.target.id==='profit-mode'){
-      Object.assign(profitSaved(currentProfitSource()),{id:e.target.value,price:null});
-      render('scenarios');return;
-    }
-    if (e.target.id === 'board-source') openBoard(e.target.value);
     if (e.target.id === 'overview-store' || e.target.id === 'overview-period') {
       overviewStore = $('#overview-store').value;
       overviewPeriod = $('#overview-period').value;
@@ -531,16 +523,6 @@ document.addEventListener('submit', async (e) => {
     const v = Object.fromEntries(new FormData(form)),
       p = current();
     if (form.id === 'fi-scope'||form.id === 'fi-confirm'){await financeSubmit(form,v);return;}
-    if (form.id === 'scenario-form') { await saveBoardInput(v);return; }
-    if(['profit-manual','profit-fixed-form','profit-elastic-form'].includes(form.id)){await saveProfit(form,v);return;}
-    if (form.id === 'competition-form') { await saveCompetition(form,v);return; }
-    if (form.id === 'board-complete') {
-      const latest=db.latestPricing.facts;
-      const facts={...latest,brief:{...latest.brief}};
-      if(v.stock!=null)facts.brief.quantity=PP.quantity(v.stock,false);
-      if(v.cost!=null){facts.cost=cash(PP.money(v.cost));delete facts.costParts;}
-      await askAdvisor('',facts);return;
-    }
     if (form.id === 'price-api-form') { await saveComparison(form, v, e.submitter?.value === 'test');return; }
     if (form.id === 'retail-api-form') { await saveRetail(form,v,e.submitter?.value || 'test');return; }
     if (form.id === 'haina-api-form') { await saveHainaForm(form,v,e.submitter?.value || 'test');return; }
@@ -561,10 +543,6 @@ document.addEventListener('submit', async (e) => {
     if (form.id==='garment-quote-form') { await saveQuote(p,form,v);return; }
     if (form.id==='garment-trial') { await submitTrial(p,v,e.submitter?.value||'save');return; }
     if (form.id === 'article-form') {
-      if(!articleDraft.productId && !v.text?.trim() && Object.keys(PP.readUnitCosts(v.product)).length){
-        await askAdvisor(v.product);$('#advisor')?.scrollIntoView({block:'start'});return;
-      }
-      if (!window.pricePilotRequest && !articleDraft.productId && Garment.isIntake(v.product)) { startGarment(v.product);return; }
       await analyzeArticle(form, v);
       return;
     }
@@ -574,7 +552,6 @@ document.addEventListener('submit', async (e) => {
     }
     if (form.id === 'article-cost-form') {
       p.cost = PP.money(v.cost);
-      if(productBoard(p))followBoard('product-'+p.id);
       if (v.backfill)
         for (const r of p.records) {
           if (r.kind === 'manual' && r.cost == null) {

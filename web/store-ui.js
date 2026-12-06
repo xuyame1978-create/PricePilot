@@ -169,7 +169,7 @@ async function saveComparison(form, values, test) {
   } finally { buttons.forEach(b=>b.disabled=false); }
 }
 function comparisonPage() {
-  return `<section class="store-page"><div class="store-head"><div><h1>商品比价</h1><p>输入商品名称和规格，查看各商家的报价和优惠条件。</p></div><a class="secondary link-btn" href="#price-api">管理比价接口</a></div>
+  return `<section class="store-page"><div class="store-head"><div><h1>商品比价</h1><p>输入商品名称和规格，查看各商家的报价和优惠条件。</p></div><div class="store-links">${button('article-new','核对报价资料','secondary')}<a class="secondary link-btn" href="#price-api">管理比价接口</a></div></div>
     <section class="store-sheet"><form id="compare-search"><label class="field"><span>要查什么商品？</span><input name="query" list="store-products" value="${esc(compareState.query)}" maxlength="120" required placeholder="输入品名和规格，或选择账本商品"></label>
     <label class="field"><span>查询范围</span><select name="channel">${[['auto','按商品自动选择'],['menu','现制饮品菜单'],['retail','电商平台报价'],...(compareState.settings.haina?.configured?[['haina','仅查海纳']]:[]),...(compareState.settings.configured?[['custom','仅查自有接口']]:[])].map(([v,l])=>'<option value="'+v+'" '+(v===compareState.channel?'selected':'')+'>'+l+'</option>').join('')}</select></label>
     <datalist id="store-products">${db.products.map(p=>`<option value="${esc(p.name)}"></option>`).join('')}</datalist>

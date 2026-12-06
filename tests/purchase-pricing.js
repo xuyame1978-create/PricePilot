@@ -59,18 +59,15 @@ async function run(){
   assert.equal(natural.decision.cost,5500);assert.equal(natural.decision.price,6875);
   const peer=await advise({facts:{product:'棉服'},message:'竞品的'+quote+'。本店包装每件4元。'},reader,'test',noRows);
   assert.equal(peer.decision.cost,null);
-  // Revisit a dashboard with an older independent trial while a new quote arrives.
   const vm=require('vm'),fs=require('fs');
-  const db={products:[],scenarioBoard:{name:'以前的试算'},activeBoard:'draft'};
-  const ui=vm.createContext({PP,HCMP:require('../web/hcmp'),db,conversation:{result:null},modal:{open:false},page:'scenarios',render(){},persist:async()=>{}});
-  vm.runInContext(fs.readFileSync(require.resolve('../web/scenario-ui'),'utf8'),ui);
-  await ui.syncAdvisorBoard(noOptions);
-  assert.equal(db.activeBoard,'chat');assert.equal(db.scenarioBoard.name,'以前的试算');
-  let board=ui.boardSources()[0].data;
-  assert.equal(board.prices.join(','),'36250');assert.equal(board.stock,20);
-  await ui.syncAdvisorBoard(single);
-  board=ui.boardSources()[0].data;
-  const row=ui.boardRows(board).find(r=>r.label==='中性' && r.price===31000);
+  const db={scenarioBoard:{name:'以前的试算'},activeBoard:'draft'};
+  const ui=vm.createContext({db,sessionStorage:{getItem(){return null;}},persist:async()=>{}});
+  vm.runInContext(fs.readFileSync(require.resolve('../web/advisor-ui'),'utf8'),ui);
+  await ui.saveLatestPricing(noOptions);
+  assert.equal(db.latestPricing.decision.price,36250);assert.equal(db.resumeLatestPricing,true);
+  await ui.saveLatestPricing(single);
+  assert.equal(db.latestPricing.facts.brief.quantity,12);assert.equal(db.activeBoard,'draft');assert.equal(db.scenarioBoard.name,'以前的试算');
+  const row=PP.salesScenarios(12,[{price:31000,contribution:single.decision.testContribution}]).find(r=>r.label==='中性');
   assert.equal(row.units,7);assert.equal(row.contribution,7*1380);assert.equal(row.remaining,5);
   console.log('Verified unit purchase costs, fee assumptions, candidate pricing, user quotes and scenario math.');
 }

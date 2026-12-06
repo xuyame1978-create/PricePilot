@@ -20,8 +20,8 @@ function wbValues(d){
   return entry?.answers||{};
 }
 function wbPrior(a,k,book){
-  if(k==='revenue'&&a.revenueMode==='ledger')return a.ledgerStamp===book.stamp?boardMoney(book.net)+'（账本）':'账本待确认';
-  const cents=Finance.numeric(k,a[k]);return cents==null?'未填':boardMoney(cents);
+  if(k==='revenue'&&a.revenueMode==='ledger')return a.ledgerStamp===book.stamp?financeMoney(book.net)+'（账本）':'账本待确认';
+  const cents=Finance.numeric(k,a[k]);return cents==null?'未填':financeMoney(cents);
 }
 function workbookPreview(){
   const d=workbookDraft,s=d.sheets[d.idx],out=opBook.summarize(d.sheets,d),old=wbValues(d),book=Finance.ledger(db,d.month,d.store);
@@ -35,7 +35,7 @@ function workbookPreview(){
     const incomplete=out.notes.some(n=>(n.badDate||n.missingStore)&&t.sources.has(n.name));
     const effective=t.key==='revenue'&&old.revenueMode==='ledger' || Finance.numeric(t.key,old[t.key])!=null;
     const checked=t.usable && (d.choices.get(t.key)??(!incomplete && t.sources.size===1 && !(t.key==='revenue'&&old.revenueMode==='ledger') && (!effective || Finance.numeric(t.key,old[t.key])===t.cents)));
-    return '<tr><td><input type="checkbox" name="take" value="'+t.key+'" aria-label="采用'+esc(opBook.label(t.key))+'" '+(checked?'checked ':'')+(t.usable?'':'disabled')+'></td><td>'+esc(opBook.label(t.key))+'</td><td>'+esc(wbPrior(old,t.key,book))+'</td><td>'+(t.usable?boardMoney(t.cents):'待修正')+'</td><td><details><summary>'+esc(sourceSummary(t)||'查看行号')+'</summary>'+t.examples.map(v=>'<p>'+esc(v.sheet)+' 第 '+v.row+' 行 · '+boardMoney(v.cents)+'</p>').join('')+(t.invalid?'<p>'+t.invalid+' 行有空白、错误或无缓存金额：'+esc(t.bad.join('、'))+'</p>':'')+(!t.usable&&!t.invalid?'<p>请核对收支正负号或金额范围。</p>':'')+'</details></td></tr>';
+    return '<tr><td><input type="checkbox" name="take" value="'+t.key+'" aria-label="采用'+esc(opBook.label(t.key))+'" '+(checked?'checked ':'')+(t.usable?'':'disabled')+'></td><td>'+esc(opBook.label(t.key))+'</td><td>'+esc(wbPrior(old,t.key,book))+'</td><td>'+(t.usable?financeMoney(t.cents):'待修正')+'</td><td><details><summary>'+esc(sourceSummary(t)||'查看行号')+'</summary>'+t.examples.map(v=>'<p>'+esc(v.sheet)+' 第 '+v.row+' 行 · '+financeMoney(v.cents)+'</p>').join('')+(t.invalid?'<p>'+t.invalid+' 行有空白、错误或无缓存金额：'+esc(t.bad.join('、'))+'</p>':'')+(!t.usable&&!t.invalid?'<p>请核对收支正负号或金额范围。</p>':'')+'</details></td></tr>';
   }).join('');
   const warnings=out.notes.map(n=>'<li><b>'+esc(n.name)+'</b> · 范围内 '+n.used+' 行'+(n.other?'，其他范围 '+n.other+' 行':'')+(n.summary?'，跳过合计或重复表头 '+n.summary+' 行':'')+(n.badDate?'，日期无效 '+n.badDate+' 行':'')+(n.missingStore?'，缺门店 '+n.missingStore+' 行':'')+(n.unmapped?'，未采用科目 '+n.unmapped+' 行':'')+(n.noDate?'；无日期列，按所选月份归属':'')+(n.noStore?'；无门店列，按所选门店范围归属':'')+(n.ignored.length?'。忽略列：'+esc(n.ignored.join('、')):'')+'</li>').join('');
   const options=d.sheets.map((v,i)=>wbOption(String(i),(v.enabled?'✓ ':'')+v.name,String(d.idx))).join('');

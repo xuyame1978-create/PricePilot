@@ -77,7 +77,6 @@ async function saveGarmentProfile(v, next='quotes') {
   p.name=name;Object.assign(p.garment,values);
   p.cost = Garment.trialTerms(p.garment)?.variable??null;
   db.current=p.id;
-  if(productBoard(p))followBoard('product-'+p.id);
   await persist();
   garmentDraft=null;
   if (next==='photo') { quoteLeads=[];startPhotos(p.id);return; }
@@ -178,7 +177,7 @@ function garmentsPrices(p) {
   const g=p.garment,t=Garment.trialTerms(g),ref=Garment.trialOffer(p),trial=g.trial;
   return `<section class="garment-sheet">${garmentHeader(3,p)}
     ${photoArchive(p)}${photoCostLink(p)}
-    <div class="garment-toolbar"><a href="#garment-profile">修改商品档案</a><a href="#garment-quotes">核对同行报价（${g.quotes.length}）</a><a href="#review">试卖记录与收银导入</a>${productBoard(p)?boardButton('product-'+p.id):''}</div>
+    <div class="garment-toolbar"><a href="#garment-profile">修改商品档案</a><a href="#garment-quotes">核对同行报价（${g.quotes.length}）</a><a href="#review">试卖记录与收银导入</a></div>
     <div class="garment-floor"><div><span>已知成本的单件保本线</span><h2>${t?garmentMoney(t.floor):'进货价待补'}</h2></div>
     <div><p>（进货价 + 其他单件变动成本）÷（1 − 手续费率），向上取整到分。</p><small>${g.extra==null?'其他费用待补，暂按 0 元。':''}${g.feeBps==null?'手续费待补，暂按 0%。':''} 固定成本另计。</small></div></div>
     ${demandPanel(ref?.demand,'件',ref?.price,g.feeBps,t?.variable,PP.pricingOptions(g.description).prices)}
@@ -196,8 +195,7 @@ function garmentsPrices(p) {
     ${errLine}<div class="hero-actions"><button class="primary" name="intent" value="save">保存试算</button>
     ${ref?.price!=null?'<button class="secondary" name="intent" value="adoptReference">采用推荐试卖价</button>':''}
     <button class="secondary" name="intent" value="adoptCustom">采用自定价</button>
-    <button class="secondary" name="intent" value="export">导出 JSON</button></div>
-    ${productBoard(p)?'<button class="secondary competition-link" name="intent" value="competition">比较竞争情景</button>':''}</form></section>`;
+    <button class="secondary" name="intent" value="export">导出 JSON</button></div></form></section>`;
 }
 function readTrial(p,v) {
   const units=s=>s===''?null:PP.quantity(s);
@@ -231,9 +229,7 @@ async function submitTrial(p,v,intent) {
     p.prices=[price];
   }
   g.trial=trial;g.updatedAt=stamp();
-  if(productBoard(p))followBoard('product-'+p.id);
   await persist();
-  if(intent==='competition'){openBoard('product-'+p.id);return;}
   if(intent==='export'){
     const link=document.createElement('a');
     link.href='/api/garment-export?product='+encodeURIComponent(p.id)+'&revision='+revision;

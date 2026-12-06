@@ -6,7 +6,7 @@
 .settings::before { content: none; }
 .top nav {
   position: fixed; z-index: 3; bottom: 0; left: 0; right: 0; width: 100%;
-  display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: 0;
+  display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 0;
   border-top: 1px solid var(--line); padding: 5px 8px; background: var(--white);
 }
 .top nav a { min-height: 44px; padding: 4px 1px; border-radius: 8px; font-size:13px; }
