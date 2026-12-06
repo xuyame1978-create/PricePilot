@@ -35,7 +35,8 @@ function trialMatch(item) {
   const matches=db.products.filter(p=>{
     const f=p.report?.advisor?.facts;
     const name=f?.product||p.name,spec=f?.serving||p.garment?.spec||p.report?.spec||'';
-    return name===item.name && ((!spec&&!item.spec)||spec===(item.spec||item.unit));
+    const sameUnit=!item.unit||!p.report?.unit||item.unit===p.report.unit;
+    return name===item.name && sameUnit && ((!spec&&!item.spec)||spec===(item.spec||item.unit));
   });
   return matches.length===1?matches[0]:null;
 }
@@ -60,7 +61,8 @@ function trialBoard(c) {
       const currentPrice=p.plans?.at(-1)?.price??null;
       const choice=!study.price||!currentPrice?'继续收数据':study.price===currentPrice?'维持现价':'改价复试';
       const ids=new Set(study.groups.flatMap(g=>g.levels.flatMap(l=>l.recordIds)));
-      const included=records.filter(r=>ids.has(r.id)).reverse().sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')));
+      const entered=r=>Date.parse(r.at||r.collected||r.date)||0;
+      const included=records.filter(r=>ids.has(r.id)).reverse().sort((a,b)=>entered(b)-entered(a));
       const last=included[0];
       let reason='';
       if(last){
