@@ -5,6 +5,7 @@ const OperatingWorkbook=(()=>{
   const names={
     date:['月份','日期','销售日期','营业日期','交易日期','业务日期','记账日期','所属月份','付款日期','统计月份','时间','交易时间'],
     store:['门店','门店名称','店铺','店名','分店','店铺名称'],
+    product:['商品','商品名称','产品名称','品名'],spec:['规格','商品规格','规格型号'],unit:['销售单位','计量单位','单位'],
     item:['项目','费用项目','科目','类别','费用类别','费用类型','收支项目','收支类别','科目名称','项目名称'],
     amount:['金额','发生金额','支出金额','本期金额','本月金额'],
     revenue:['净销售额','实际销售额','实收金额','销售实收','净收入','净营业额','实收','销售收入','销售额','营业额'],
@@ -21,7 +22,7 @@ const OperatingWorkbook=(()=>{
     dep:['月折旧','本月折旧','折旧费'],initialAssets:['开业资产投入','开业设备装修投入'],transfer:['不可回收转让费'],refTransfer:['可回收转让投入'],
     deposit:['开业押金','可退押金'],opening:['一次性开办费'],initialStock:['首批库存投入','初始库存投入'],depositBack:['期末可退押金'],terminal:['期末资产库存净回收']
   };
-  const special=['date','store','item','amount','gross','discount','refund','qty','price','unitCost'];
+  const special=['date','store','product','spec','unit','item','amount','gross','discount','refund','qty','price','unitCost'];
   const targets=Object.keys(names).filter(k=>!special.includes(k));
   const labels={date:'日期或月份',store:'门店',item:'收支科目',amount:'科目对应金额',revenue:'净销售额（已扣优惠和退款）',gross:'折前销售额（须扣优惠和退款）',qty:'成交数量',price:'实际成交单价',unitCost:'已售商品单位进货成本',goods:'已售商品进货成本',other:'其他变动成本',misc:'其他固定开支',paid:'已计老板工资',ownerMonth:'老板整月劳动价值'};
   const label=k=>labels[k]||names[k]?.[0]||'忽略';
@@ -94,8 +95,21 @@ const OperatingWorkbook=(()=>{
   }
   const present=v=>v!=null && v!=='';
   const totalRow=row=>row.some(v=>typeof v==='string' && /^(?:本[月日页]|全[店部]|本期)?(?:小计|合计|总计|汇总)(?:[:：])?$/.test(clean(v)));
+  function productHighlights(items){
+    if(!items.length)return null;
+    let leader=null,best=null,weak=null,missing=0,rows=0;
+    for(const item of items){
+      rows+=item.rows;
+      if(!leader || item.net>leader.net)leader=item;
+      if(item.cost==null){missing++;continue;}
+      const gross=item.net-item.cost;
+      if(!best || gross>best.net-best.cost)best=item;
+      if(!weak || gross<weak.net-weak.cost)weak=item;
+    }
+    return {count:items.length,rows,missing,leader,best,weak};
+  }
   function summarize(sheets,scope){
-    const results=new Map(),notes=[],months=new Set(),stores=new Set(),problems=[];
+    const results=new Map(),notes=[],months=new Set(),stores=new Set(),problems=[],products=new Map();
     for(const s of sheets){
       if(!s.enabled)continue;
       const pos=k=>s.map.indexOf(k),date=pos('date'),store=pos('store'),category=pos('item'),amount=pos('amount');
@@ -113,8 +127,10 @@ const OperatingWorkbook=(()=>{
       }
       const stat={name:s.name,total:0,used:0,other:0,summary:0,badDate:0,missingStore:0,unmapped:0,noDate:date<0,noStore:store<0,categories:new Set(),ignored:s.headers.filter((h,i)=>h&&!s.map[i])};
       notes.push(stat);
+      let line=null;
       const add=(key,cents,index)=>{
         if(!key)return;
+        if(line && (key==='revenue'||key==='goods'))line[key]=Number.isSafeInteger(cents)?cents:null;
         if(!results.has(key))results.set(key,{key,cents:0,count:0,invalid:0,sources:new Map(),examples:[],bad:[]});
         const t=results.get(key);
         if(!Number.isSafeInteger(cents)){
@@ -135,6 +151,7 @@ const OperatingWorkbook=(()=>{
         if(scope.store && store>=0 && !shop){stat.missingStore++;return;}
         if(rowMonth!==scope.month||(scope.store&&shop!==scope.store)){stat.other++;return;}
         stat.used++;
+        line=null;
         const num=k=>decimal(row[pos(k)]);
         const money=(n,k)=>n==null||Math.abs(n)>1e10?null:Math.round(n*(s.reverse&&k!=='revenue'?-100:100));
         if(long){
@@ -142,6 +159,7 @@ const OperatingWorkbook=(()=>{
           if(!targets.includes(key)){stat.unmapped++;return;}
           add(key,money(decimal(row[amount]),key),i);return;
         }
+        if(pos('product')>=0 && present(row[pos('product')]))line={};
         for(const k of targets){
           if(pos(k)>=0)add(k,money(num(k),k),i);
         }
@@ -154,11 +172,21 @@ const OperatingWorkbook=(()=>{
         if(pos('goods')<0 && pos('unitCost')>=0 && pos('qty')>=0){
           const u=num('unitCost'),q=num('qty');add('goods',money(u==null||q==null?null:u*q,'goods'),i);
         }
+        if(line && Number.isSafeInteger(line.revenue)){
+          const name=clean(row[pos('product')]),spec=clean(row[pos('spec')]),unit=clean(row[pos('unit')]);
+          const key=JSON.stringify([name,spec,unit]);
+          const item=products.get(key)||{name,spec,unit,net:0,cost:0,quantity:0,rows:0};
+          item.rows++;item.net+=line.revenue;
+          const qty=num('qty');
+          item.quantity=item.quantity==null||qty==null?null:item.quantity+qty;
+          item.cost=item.cost==null||line.goods==null?null:item.cost+line.goods;
+          products.set(key,item);
+        }
       });
     }
     for(const t of results.values())t.usable=t.count>0&&!t.invalid&&Number.isSafeInteger(t.cents)&&Math.abs(t.cents)<=1e12&&(t.key==='revenue'||t.cents>=0);
-    return {results:[...results.values()],notes,months:[...months].sort(),stores:[...stores].sort(),problems};
+    return {results:[...results.values()],products:productHighlights([...products.values()]),notes,months:[...months].sort(),stores:[...stores].sort(),problems};
   }
-  return {read,mapHeader,summarize,targets,columns,label,guess,decimal,monthOf};
+  return {read,mapHeader,summarize,productHighlights,targets,columns,label,guess,decimal,monthOf};
 })();
 if(typeof module==='object'&&module.exports)module.exports=OperatingWorkbook;

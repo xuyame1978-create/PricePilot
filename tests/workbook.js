@@ -40,9 +40,14 @@ for(const bookType of ['xlsx','biff8']){
   let res=W.summarize(sheets,scope);
   const cents=k=>res.results.find(t=>t.key===k)?.cents;
   assert.equal(cents('revenue'),135000);assert.equal(cents('goods'),105000);assert.equal(cents('rent'),30000);
+  assert.equal(res.products.count,2);assert.equal(res.products.rows,2);
+  assert.equal(res.products.leader.net,95000);assert.equal(res.products.leader.quantity,10);
+  assert.equal(res.products.best.net-res.products.best.cost,35000);
+  assert.equal(res.products.weak.name,'亏损款');assert.equal(res.products.weak.net-res.products.weak.cost,-5000);
   assert.equal(res.notes[0].summary,1);assert.equal(res.notes[0].other,2);assert.equal(res.notes[1].unmapped,1);
   sheets[1].categoryMap.set('自定义开销','misc');res=W.summarize(sheets,scope);assert.equal(cents('misc'),800);
   sheets[0].rows[2][5]=undefined;res=W.summarize(sheets,scope);assert.equal(res.results.find(t=>t.key==='goods').usable,false);
+  assert.equal(res.products.missing,1);assert.equal(res.products.leader.cost,null);
   sheets[0].map[3]='price';assert(W.summarize(sheets,scope).problems.length);
 }
 const ambiguous=X.utils.book_new();

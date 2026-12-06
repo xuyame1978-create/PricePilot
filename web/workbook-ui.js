@@ -89,6 +89,7 @@ function workbookPreview(d){
     '<details id="wb-map" '+(d.mapOpen?'open':'')+'><summary>调整表头、对应字段与收支科目</summary><div class="wb-map-fields">'+(d.mapOpen?workbookMapping(d):'')+'</div></details>'+
     '<p>金额按人民币元，分、万元或外币请先换算。同一笔钱只选一个来源。净销售额按退款及优惠后的金额采用；折前销售额会减去映射的优惠和退款。单价换算须使用实际成交单价。</p><details><summary>纳入和跳过了哪些行？</summary><ul>'+warnings+'</ul></details>'+
     '<h3>将写入本月访谈的金额</h3><p>勾选要采用的项目。已有不同金额的项目默认保留原值。来自多张表的同一科目，请先排除重叠后再勾选。日期或门店缺失导致漏行时，先核对跳过的行。重新导入按月替换所选项目。</p>'+
+    (out.products?'<p>识别到 '+out.products.count+' 款商品。采用净销售额会更新决策看板的商品比较；同时采用已售进货成本可查看各款毛利。</p>':'')+
     (fill?'<div class="wb-table"><table><thead><tr><th>采用</th><th>项目</th><th>原值</th><th>Excel 汇总</th><th>来源</th></tr></thead><tbody>'+fill+'</tbody></table></div>':'<p>当前没有可用金额。请核对月份、门店、工作表和字段对应。</p>')+
     (out.problems.length?'<p class="error">'+esc(out.problems.join(' '))+'</p>':'')+
     '<p class="footnote">采用成本明细会切换到“全店月度实际成本”。未勾选的金额保留。</p>';
@@ -159,7 +160,15 @@ async function workbookApply(){
     entry.answers[t.key]=value;
     entry.sources[t.key]={file:d.file,detail:sourceSummary(t),value,rows:t.count};
   }
-  if(selected.has('revenue'))entry.answers.revenueMode='manual';
+  if(selected.has('revenue')){
+    entry.answers.revenueMode='manual';
+    const ranked=d.out.products;
+    if(ranked){
+      const costs=selected.has('goods');
+      entry.productEvidence={...ranked,file:d.file,costs,sourceRows:totals.find(t=>t.key==='revenue').count};
+      if(!costs)Object.assign(entry.productEvidence,{leader:{...ranked.leader,cost:null},best:null,weak:null,missing:ranked.count});
+    }else delete entry.productEvidence;
+  }
   if(Finance.monthly.some(k=>selected.has(k)))entry.answers.costMode='actual';
   if(selected.has('ownerMonth'))entry.answers.ownerMode='monthly';
   if(selected.has('dep'))entry.answers.assetMode='monthly';

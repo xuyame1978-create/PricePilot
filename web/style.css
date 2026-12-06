@@ -35,7 +35,25 @@
 .dc-callout p,.dc-panel>p,.dc-evidence>p {margin:0;color:var(--muted)}
 .dc-callout p:first-child {font-size:.85rem;color:var(--accent);font-weight:650}
 .dc-actions {display:flex;flex-wrap:wrap;gap:10px;margin-top:15px}
-.dc-metrics,.dc-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.dc-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.dc-metrics {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.dc-metric-head {display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:16px 22px;background:var(--accent-soft)}
+.dc-metric-head h2,.dc-decision>h2 {margin:0;font-size:1.35rem}
+.dc-month-change {padding:12px 22px;border-top:1px solid var(--line);margin:0;font-size:.9rem}
+.dc-costs {list-style:none;padding:0;margin:12px 0}
+.dc-costs li {margin:8px 0}.dc-costs li>div:first-child,.dc-products dd {display:flex;align-items:baseline;gap:8px;justify-content:space-between}
+.dc-costs .dc-track {height:4px}.dc-costs i {background:#839fdf}
+.dc-bridge {border-top:1px solid var(--line);padding-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;color:var(--muted);font-size:.85rem}
+.dc-products dl {margin:8px 0}.dc-products dl>div {padding:6px 0;border-bottom:1px solid var(--line)}
+.dc-products dt {font-size:.8rem;color:var(--muted)}.dc-products dd {margin:0;flex-wrap:wrap;justify-content:flex-start}.dc-products dd strong {margin-left:auto}
+.dc-panel .dc-note {margin:16px 0}.dc-decision>h2 {margin:18px 0 10px}
+.dc-decision .dc-callout {border-radius:10px;padding:14px 18px}.dc-callout h3 {margin:0 0 4px;font-size:1.18rem}
+.dc-actions:empty {display:none}.dc-page .dc-assumptions {margin:14px 0 0;color:var(--muted);font-size:.92rem}
+.dc-plans {margin-top:10px}.dc-plans h3 {margin:0;font-size:1.12rem}
+.dc-simulator select {width:100%;max-width:100%;min-height:42px;border:1px solid var(--input-line);border-radius:8px;padding:6px 10px;background:white}
+.dc-plans button {display:block;margin-top:12px}.dc-plans button:disabled {opacity:.55}
+.dc-saved {display:grid;gap:3px;border-inline-start:3px solid var(--accent);border-radius:6px;background:var(--accent-soft);padding:10px 16px;margin:12px 0}
+.dc-floor-details {margin:12px 0}.dc-floor-details>summary {color:var(--accent);font-weight:650;padding:12px 0;cursor:pointer}
 .dc-metric {display:grid;align-content:start;gap:4px;padding:16px clamp(16px,2.5vw,26px)}
 .dc-metric+.dc-metric {border-inline-start:1px solid var(--line)}
 .dc-metric strong {font-size:clamp(1.4rem,2.7vw,2.2rem);line-height:1.25}

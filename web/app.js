@@ -283,6 +283,7 @@ function refreshResult(p) {
   main.querySelector('.error').textContent = '';
 }
 async function act(action, el) {
+  if(action==='decision-save')return decisionSave(el);
   if(action==='decision-step'){
     interviewContext().entry.step=Number(el.dataset.step);
     go('interview');
@@ -291,6 +292,7 @@ async function act(action, el) {
   }
   if(action==='decision-target'){
     const field=$('#decision-sales');
+    $('#decision-promo').value='0';
     field.value=el.dataset.value;
     field.dispatchEvent(new Event('input',{bubbles:true}));
     field.focus();
