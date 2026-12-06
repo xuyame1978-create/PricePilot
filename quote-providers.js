@@ -2,11 +2,12 @@
 const {productSpec} = require('./web/model');
 const {drinkFamily} = require('./drink-menu');
 const {pageUnit} = require('./haina');
+const marketBasis = require('./web/market-basis');
 const menuHost = 'https://www.nckfhsm.com';
 const smzdmUrl = 'https://openapi.smzdm.com/v1/agent/compare/price';
 
 function isDrink(spec) {
-  return spec.size?.kind !== 'weight' && !/瓶装|罐装|袋装|盒装|冲剂|浓缩|原浆|茶叶|咖啡豆|咖啡粉|饮料粉|洗发|香水|牛奶粉/.test(spec.name)
+  return !marketBasis.isCup(spec.name) && spec.size?.kind !== 'weight' && !/瓶装|罐装|袋装|盒装|冲剂|浓缩|原浆|茶叶|咖啡豆|咖啡粉|饮料粉|洗发|香水|牛奶粉/.test(spec.name)
     && (/奶茶|果茶|果汁|老盐|咖啡|拿铁|鲜榨|手打|现制|冰茶|杨枝甘露|柠檬茶|椰乳|奶盖|美式|茶饮|饮品/.test(spec.name)
       || spec.size?.kind==='volume' && drinkFamily(spec.name));
 }
@@ -103,12 +104,12 @@ function providerEvidence(spec,group) {
     const source=[o.shop,o.source].filter(Boolean).join(' · ');
     const label=o.relation||'接口报价';
     const context=[o.title,o.spec,o.currency+' '+o.price,o.terms||'购买条件待核'].filter(Boolean).join(' · ');
-    const evidence={source,url:o.link,quote:context,context,label,observedAt:group.time};
+    const evidence={source,url:o.link,quote:context,context,label,observedAt:group.time,offerTitle:o.title};
     sources.push({source,url:o.link});
     if(o.source==='海纳商品检索' || o.source==='海纳好价检索') {
       const unit=o.source==='海纳商品检索' && pageUnit(spec.query,o);
       if(unit && o.currency==='CNY')rows.push({...evidence,kind:'piece',product:spec.query,cents:Math.round(o.price*100),
-        unit,relation:'同品名同规格页面价',needsConfirmation:true,haina:true});
+        unit,relation:'同品名同规格页面价',needsConfirmation:true,haina:true,trialShop:o.shop});
       else leads.push(evidence);
       continue;
     }

@@ -2,6 +2,7 @@
 const PP=require('./web/model');
 const {pageUnit}=require('./haina');
 const {isDrink,providerEvidence}=require('./quote-providers');
+const marketBasis=require('./web/market-basis');
 
 const clean=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/\s+/g,'');
 const loosePack=new RegExp('('+PP.countDigits+')\\s*([双件只片支条个瓶])\\s*装','g');
@@ -19,7 +20,7 @@ function garmentFill(t) {
 }
 function profile(spec,facts) {
   const own=clean(spec.name+' '+facts.serving),pack=packOf(own),coat=/羽绒服|羽绒大衣/.test(spec.name);
-  const socks=/袜/.test(spec.name),drink=isDrink(spec);
+  const socks=/袜/.test(spec.name),cup=marketBasis.isCup(spec.name),drink=!cup && isDrink(spec);
   const style=/中长款|中长/.test(own)?'中长款':/短款/.test(own)?'短款':/长款/.test(own)?'长款':'';
   const gender=/女/.test(own)?'女士':/男/.test(own)?'男士':'';
   const cuff=/中筒/.test(own)?'中筒':/低筒|短筒/.test(own)?'短筒':'';
@@ -31,16 +32,21 @@ function profile(spec,facts) {
     if(material)keywords.push(material[0]+style+'羽绒服'+gender.charAt(0));
   }
   if(socks && compactPack)keywords.push(cuff+'袜'+compactPack, '棉袜'+compactPack);
+  if(cup && marketBasis.capacity(spec.query)){
+    const simple='保温杯 '+marketBasis.capacity(spec.query)+'ml';
+    keywords.push([simple,marketBasis.material(spec.query)].filter(Boolean).join(' '),simple);
+  }
   keywords.push(spec.name);
   const explicitUnit=/(?:每|[/／]|单|一|^1)\s*([双件杯瓶袋盒包罐份支只个条])/.exec(facts.serving)?.[1];
-  return {own,pack,coat,socks,drink,style,gender,cuff,fill:coat?garmentFill(own):null,
-    unit:pack?.sale||explicitUnit||(coat?'件':drink?'杯':socks?'双':'份'),
+  return {own:cup?spec.query:own,pack,coat,socks,drink,cup,style,gender,cuff,fill:coat?garmentFill(own):null,
+    unit:cup?'只':pack?.sale||explicitUnit||(coat?'件':drink?'杯':socks?'双':'份'),
     keywords:[...new Set(keywords)].slice(0,3)};
 }
 function compareOffer(spec,p,o) {
   const t=clean(o.title);
   if(o.currency!=='CNY' || !o.link || !o.shop)return {reason:'商家、来源链接或人民币口径不完整'};
   if(!o.hainaPage || o.relation!=='商品页面价')return {reason:o.relation==='活动报价'?'活动价，资格和有效期另核':'购买条件或页面价待核'};
+  if(p.cup)return marketBasis.cupMatch(p.own,o.title);
   if(/二手|租赁|代购费|预付款|盲盒|福袋|面料小样|清洗剂|羽绒服清洗|收纳袋|套券|组合任选/.test(t))return {reason:'销售内容或购买方式不同'};
   const peerPack=packOf(t);
   if(p.pack && (p.pack.count<1 || peerPack?.count!==p.pack.count || peerPack?.piece!==p.pack.piece))return {reason:'每份装数不同或未注明'};
@@ -97,14 +103,18 @@ async function searchTrial(spec,facts,comparison) {
       seen.add(key);
       const match=compareOffer(spec,p,o);
       const context=o.title+' · '+o.price.toFixed(2)+' 元 · '+match.reason+' · '+o.terms;
-      const quote={source:o.shop+' · '+o.source,url:o.link,observedAt:result.time,label:o.relation,context,quote:context};
+      const quote={source:o.shop+' · '+o.source,url:o.link,observedAt:result.time,label:o.relation,context,quote:context,offerTitle:o.title};
       if(match.tier==null){leads.push(quote);continue;}
       rows.push({...quote,product:spec.query,unit:p.unit,kind:'piece',cents:PP.money(o.price),needsConfirmation:true,
-        trialTier:match.tier,trialShop:o.shop,haina:true,relation:match.tier===0?'同品名同规格页面价':'相似款页面价参照'});
+        trialTier:match.tier,trialShop:o.shop,haina:true,relation:p.cup?match.reason:match.tier===0?'同品名同规格页面价':'相似款页面价参照'});
     }
     const closest=Math.min(...rows.map(q=>q.trialTier));
     const shops=new Set(rows.filter(q=>q.trialTier===closest).map(q=>q.trialShop));
-    if(shops.size>=3)break;
+    if(shops.size>=3){
+      if(!p.cup)break;
+      const offers=rows.map(row=>({row,price:row.cents,tier:row.trialTier}));
+      if(marketBasis.assess(facts,offers,[]).anchor)break;
+    }
   }
   if(!rows.length && p.drink){
     try{

@@ -1,5 +1,6 @@
 'use strict';
 const PP=require('./web/model');
+const marketBasis=require('./web/market-basis');
 const packPricing=require('./pack-pricing');
 const {searchMarket}=require('./market');
 const {drinkFamily}=require('./drink-menu');
@@ -82,7 +83,7 @@ function briefFrom(value={}) {
 const denyDrink=/果酱|原浆|鲜果|果肉|水果礼盒|原料|浓缩液|咖啡豆|冻干粉/;
 function factsFrom(value={}){
   const facts={product:String(value.product||'').trim().slice(0,100),serving:String(value.serving||'').trim().slice(0,100)};
-  if(value.hainaTrial===true)facts.hainaTrial=true;
+  if(value.hainaTrial===true || marketBasis.isCup(facts.product))facts.hainaTrial=true;
   for(const key of numeric){
     const raw=value[key];
     facts[key]=raw==null||raw===''?'':String(raw).trim();
@@ -109,27 +110,26 @@ function decide(facts,rows){
     return {row,price,tier:row.trialTier??(similar?2:row.needsConfirmation||match!=='exact'?1:0)};
   }).filter(Boolean).sort((a,b)=>a.tier-b.tier);
   // Compare prices within one sale unit and package size. Count each source once.
-  const first=options[0],sources=new Set();
+  const first=options[0],sources=new Set(),pages=new Set();
   const cohort=options.filter(o=>{
-    const key=o.row.trialShop||o.row.brand||o.row.url||o.row.source;
-    if(o.tier!==first.tier||o.row.unit!==first.row.unit||o.row.menuSize!==first.row.menuSize||sources.has(key))return false;
-    sources.add(key);return true;
+    const key=marketBasis.seller(o.row)||o.row.url||o.row.source;
+    if(o.tier!==first.tier||o.row.unit!==first.row.unit||o.row.menuSize!==first.row.menuSize||sources.has(key)||o.row.url && pages.has(o.row.url))return false;
+    sources.add(key);if(o.row.url)pages.add(o.row.url);return true;
   }).sort((a,b)=>a.price-b.price);
-  const pick=cohort[Math.floor((cohort.length-1)/2)];
+  const assessment=marketBasis.assess(facts,options,cohort);
+  const accepted=assessment?.accepted??cohort;
+  const pick=assessment?null:accepted[Math.floor((accepted.length-1)/2)];
+  const anchor=assessment?.anchor??pick?.price??null;
   const cost=facts.cost===''?null:PP.money(facts.cost),fee=PP.money(facts.fee||'0');
-  const floor=cost==null?null:PP.breakEvenPrice(cost,fee);
-  const assumed=cost!=null && facts.margin==='' && (!pick || pick.price<=floor);
-  const margin=PP.money(facts.margin|| (assumed?'20':'0'));
-  if(cost!=null && fee+margin>=10000)throw Error('手续费率与目标贡献率之和须小于 100%。');
-  const target=cost==null?null:Math.ceil(cost*10000/(10000-fee-margin));
-  const price=Math.max(pick?.price||0,target||0)||null;
+  const {floor,assumed,margin,target,price}=marketBasis.terms(cost,fee,facts.margin,anchor);
   if(price>100000000)throw Error('按这组成本与费率得出的售价超过 100 万元，请核对。');
   const contribution=p=>cost==null||p==null?null:p-Math.round(p*fee/10000)-cost;
   const test=facts.testPrice===''?null:PP.money(facts.testPrice);
   return {price,floor,target,fee,margin,assumed,cost,contribution:contribution(price),test,testContribution:contribution(test),
-    anchor:pick?.price??null,reference:pick?.row||null,count:cohort.length,evidence:cohort.map(o=>o.row).slice(0,12),
-    unit:pick?.row.kind==='piece'?pick.row.unit:spec.size?spec.size.amount+spec.size.unit:'份',
-    basis:pick?(price>pick.price?'成本约束高于行情参照':pick.row.trialTier!=null?pick.row.relation:pick.tier===2?'相似款试卖参照':pick.row.brand?'同名饮品菜单参照':pick.row.haina?'同品名同规格页面价参照':pick.tier===1?'规格待核对的行情参照':'同款零售参照'):price?'成本试算':'待补成本'};
+    anchor,reference:pick?.row||null,count:accepted.length,evidence:accepted.map(o=>o.row).slice(0,12),
+    ...(assessment?{marketCheck:assessment.reason,heldOffers:assessment.held.slice(0,40)}:{}),
+    unit:assessment?.unit || (pick?.row.kind==='piece'?pick.row.unit:spec.size?spec.size.amount+spec.size.unit:'份'),
+    basis:anchor && price>anchor?'成本约束高于行情参照':assessment?.anchor?'多店可比价带':pick?(pick.row.trialTier!=null?pick.row.relation:pick.tier===2?'相似款试卖参照':pick.row.brand?'同名饮品菜单参照':pick.row.haina?'同品名同规格页面价参照':pick.tier===1?'规格待核对的行情参照':'同款零售参照'):price?'成本试算':'待补成本'};
 }
 async function findRows(spec,search=searchMarket){
   const rows=[],warnings=[],leads=[],conditionalOffers=new Map();
@@ -213,6 +213,10 @@ async function advise(input,readModel,model,search,trialSearch,findProduct){
       (leadingName && !/成本|进货|售价|规格|库存|定价|换成|^[我每请给]/.test(leadingName)?leadingName:'');
     if(product && product!==facts.product && !(hasGroundedCosts && facts.product.endsWith(product) && !/换(?:一|成)|另一款/.test(message)))
       facts=factsFrom(facts.product?{product}:{...facts,product});
+    const cup=marketBasis.isCup(facts.product);
+    const ownSpec=cup?own.split(/竞品|同行|别家|对手|相似款|另一款/)[0]:own;
+    const oldServing=facts.serving;
+    if(cup)facts.hainaTrial=true;
     const retail=packPricing.readBrief(message,facts.brief?.retail);
     if(retail){
       const p=retail.pack;
@@ -224,10 +228,27 @@ async function advise(input,readModel,model,search,trialSearch,findProduct){
       // A model suggestion may identify a shoe size, material weight or another offer.
       // Only use a supported specification quoted from the owner's own description.
       const proposed=d.serving.normalize('NFKC').trim();
-      if(!/^\d+(?:\.\d+)?$/.test(proposed) && own.replace(/\s+/g,'').includes(proposed.replace(/\s+/g,''))){
+      if(!/^\d+(?:\.\d+)?$/.test(proposed) && ownSpec.replace(/\s+/g,'').includes(proposed.replace(/\s+/g,''))){
         let valid;
-        try{valid=PP.productSpec(facts.product||'商品',proposed);}catch{}
+        try{valid=PP.productSpec(facts.product||'商品',proposed,facts.hainaTrial);}catch{}
         if(valid)facts.serving=proposed;
+      }
+    }
+    if(cup){
+      const volume=marketBasis.capacity(ownSpec),grade=marketBasis.material(ownSpec);
+      if(volume || grade){
+        let description=facts.serving || oldServing;
+        if(volume && volume!==marketBasis.capacity(description)){
+          description=description.replace(/\d+(?:\.\d+)?\s*(?:毫升|公升|升|ml|l)(?![a-z])/gi,'')+' '+volume+'毫升';
+        }
+        if(grade && grade!==marketBasis.material(description)){
+          description=description.replace(/316l?|304|纯钛|陶瓷内胆/gi,'')+' '+grade;
+        }
+        const previousGrade=marketBasis.material(oldServing);
+        if(volume && !grade && previousGrade && !marketBasis.material(description))description+=' '+previousGrade;
+        const previousVolume=marketBasis.capacity(oldServing);
+        if(grade && !volume && previousVolume && !marketBasis.capacity(description))description+=' '+previousVolume+'毫升';
+        facts.serving=description.trim();
       }
     }
     const supplied=(message.normalize('NFKC').match(/\d+(?:\.\d+)?/g)||[]).map(Number);
@@ -294,9 +315,10 @@ async function advise(input,readModel,model,search,trialSearch,findProduct){
   const decision=applyOptions(decide(facts,market.rows),facts);
   if(market.attempts){decision.attempts=market.attempts;decision.unit=market.unit;}
   if(market.conditionalOffers?.length)decision.conditionalOffers=market.conditionalOffers;
-  const others=[...(market.leads||[]),...market.rows.filter(row=>(row.brand || row.haina) && !decision.evidence.includes(row))];
+  const covered=new Set([...decision.evidence,...(decision.heldOffers||[])].map(row=>row.url+'|'+row.cents));
+  const others=[...(market.leads||[]),...market.rows.filter(row=>(row.brand || row.haina) && !covered.has(row.url+'|'+row.cents))];
   if(others.length)decision.otherOffers=others.slice(0,80);
-  if(facts.costParts?.purchase!=null)decision.unit='件';
+  if(facts.costParts?.purchase!=null && !marketBasis.isCup(facts.product))decision.unit='件';
   if(facts.brief?.saleUnit)decision.unit=facts.brief.saleUnit;
   if(facts.brief?.retail){
     decision.retail=packPricing.analyze(decision,facts.brief.retail,facts.brief.quantity);
@@ -305,7 +327,7 @@ async function advise(input,readModel,model,search,trialSearch,findProduct){
   if(!decision.price && decision.cost===0)return {facts,decision,model,warning:market.warning,reply:'已记录零成本。当前缺少可核对的行情，请补一条普通售价或选择试算价。'};
   return {facts,decision,model,warning:[modelWarning,market.warning].filter(Boolean).join(' '),reply:decision.options?
     (decision.basis==='候选价低档试卖'?'先从覆盖成本目标的最低候选价试卖，用实际成交核对更高档位。':'给出的候选价均未达到成本目标，建议先按成本目标试算。'):decision.price?
-    (decision.reference?'我按能核对的公开标价给出一个试卖起点。':'我按本店成本算了一个试卖起点。'):
+    (decision.anchor?'我按可比报价和本店成本给出一个试卖起点。':'我按本店成本算了一个试卖起点。'):
     (PP.costSummary(facts.costParts).detail?'已记下'+PP.costSummary(facts.costParts).detail+'。每件的进货价或原料成本是多少元？我会把已知费用加起来。':
     '目前没有可核对的零售参照。每份原料、包装等变动成本合计多少元？告诉我这个数，就能继续试算。')};
 }

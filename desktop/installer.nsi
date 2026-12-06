@@ -82,6 +82,7 @@ FunctionEnd
   !insertmacro ${action} "web" "${ROOT}\web" "garment.js"
   !insertmacro ${action} "web" "${ROOT}\web" "garment-ui.js"
   !insertmacro ${action} "web" "${ROOT}\web" "model.js"
+  !insertmacro ${action} "web" "${ROOT}\web" "market-basis.js"
   !insertmacro ${action} "web" "${ROOT}\web" "ai-ui.js"
   !insertmacro ${action} "web" "${ROOT}\web" "report-ui.js"
   !insertmacro ${action} "build\desktop" "${DESKTOP_BUILD}" "PricePilot.exe"

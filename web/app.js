@@ -661,6 +661,22 @@ window.addEventListener('hashchange', () => {
     if (!res.ok) throw Error(data.error);
     revision = data.rev;
     db = data.data || initial();
+    const reviewPrevious=(snapshot,id)=>{
+      const revised=Demand.reviewSaved(snapshot);
+      if(revised===snapshot)return snapshot;
+      const product=Demand.match(db.products,revised.facts,id);
+      const updated=Demand.apply(revised,product,product?.cost);
+      return {...updated,saved:snapshot.saved && updated.decision.price===snapshot.decision.price};
+    };
+    if(db.latestPricing)db.latestPricing=reviewPrevious(db.latestPricing,db.latestPricing.sourceId);
+    if(conversation.result){
+      const revised=reviewPrevious(conversation.result,conversation.sourceId);
+      if(revised!==conversation.result){
+        conversation.result=revised;conversation.facts=revised.facts;conversation.saved=!!revised.saved;
+        conversation.messages.push({role:'assistant',text:'已按新版规则重新核对报价。'+decisionText(revised.decision,revised.facts)});
+        rememberConversation();
+      }
+    }
     if(db.resumeLatestPricing && db.latestPricing && !sessionStorage.getItem('pricing-chat-v1')){
       const last=db.latestPricing;
       conversation.facts=last.facts;conversation.result=last;conversation.sourceId=last.sourceId||null;

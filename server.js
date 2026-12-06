@@ -37,6 +37,7 @@ const routes = {
   '/garment.js': 'web/garment.js',
   '/garment-ui.js': 'web/garment-ui.js',
   '/model.js': 'web/model.js',
+  '/market-basis.js': 'web/market-basis.js',
   '/style.css': 'web/style.css',
 };
 const types = {

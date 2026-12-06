@@ -3,6 +3,7 @@
 // period is one observation, including a period with zero units sold.
 const Demand = (() => {
   const math=typeof module==='object' && module.exports?require('./model'):PP;
+  const market=typeof module==='object' && module.exports?require('./market-basis'):MarketBasis;
   const norm=s=>String(s??'').normalize('NFKC').trim().replace(/\s+/g,'').toLowerCase();
   const valid=n=>Number.isSafeInteger(n)&&n>=0;
   const key=(...v)=>JSON.stringify(v);
@@ -84,8 +85,23 @@ const Demand = (() => {
     const unconfirmed=[...pending.values()].map(({dates,...row})=>({...row,days:dates.size}));
     return {groups:results,price,excluded,unconfirmed,records:records.length,conflict:compared.some(g=>g.winner!==compared[0].winner)};
   }
+  function reviewSaved(result){
+    const d=result?.decision, facts=result?.facts;
+    if (!facts || !d?.reference || d.marketCheck || d.retail || d.options) return result;
+    const rows=d.evidence?.length?d.evidence:[d.reference];
+    const options=rows.map(row=>({row,price:math.referencePrice(row),tier:row.trialTier??1})).filter(o=>o.price>0);
+    const review=market.assess(facts,options,options);
+    if(!review)return result;
+    const anchor=review.anchor??null;
+    const terms=market.terms(d.cost,d.fee,facts.margin,anchor);
+    const base={...terms,basis:anchor && anchor>=terms.target?'多店可比价带':terms.price?'成本试算':'待补成本',
+      contribution:terms.price && d.cost!=null?math.priceContribution(terms.price,d.cost,d.fee):null};
+    return {...result,decision:{...d,...base,demandBase:undefined,anchor,reference:null,unit:review.unit||d.unit,
+      evidence:review.accepted.map(o=>o.row),count:review.accepted.length,marketCheck:review.reason,heldOffers:review.held}};
+  }
   function apply(result,p,currentCost){
     if(!result?.decision || !result.facts || result.facts.brief?.retail?.demo)return result;
+    result=reviewSaved(result);
     const old=result.decision,base={...(old.demandBase||{price:old.price,basis:old.basis,assumed:old.assumed,contribution:old.contribution})};
     let facts=result.facts;
     const d={...old,...base,demandBase:base};
@@ -93,9 +109,7 @@ const Demand = (() => {
       facts={...facts,cost:math.cash(currentCost)};delete facts.costParts;
       d.cost=currentCost;d.floor=math.breakEvenPrice(d.cost,d.fee);
       const anchor=d.packAnchor??d.anchor??0;
-      d.assumed=!facts.margin && anchor<=d.floor && d.fee<8000;
-      d.margin=math.money(facts.margin||(d.assumed?'20':'0'));
-      d.target=Math.ceil(d.cost*10000/(10000-d.fee-d.margin));
+      Object.assign(d,market.terms(d.cost,d.fee,facts.margin,anchor));
       const contribution=price=>math.priceContribution(price,d.cost,d.fee);
       if(d.options)d.options=d.options.map(o=>({...o,contribution:contribution(o.price)}));
       d.price=d.options?.find(o=>o.price>=Math.max(anchor,d.target) && o.contribution>0)?.price??Math.max(anchor,d.target);
@@ -127,6 +141,6 @@ const Demand = (() => {
     const second=other??(candidates.length?null:Math.ceil(base*110/100));
     return base>=floor && second>0 && second<=100000000 && second!==base?[base,second]:null;
   }
-  return {evaluate,match,apply,experiment};
+  return {evaluate,match,apply,experiment,reviewSaved};
 })();
 if(typeof module==='object' && module.exports)module.exports=Demand;

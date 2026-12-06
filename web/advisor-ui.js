@@ -20,7 +20,7 @@ function decisionText(d,f){
   return `${f.product} ${f.serving||''}试卖 ${compact(d.price)} 元/${d.unit}。${d.basis}。`+
     (d.demand?.price?'按本店实收、销量和报损比较等长时段。':d.reference?`参照 ${d.reference.source}，${d.reference.context}。`:'')+
     (d.cost==null?'本店成本待补。':`已知每${d.unit}变动成本 ${compact(d.cost)} 元，手续费率${f.fee===''?'暂按':'为'} ${compact(d.fee)}%，已知成本保本线 ${compact(d.floor)} 元，每${d.unit}贡献 ${compact(d.contribution)} 元。固定成本另计。`)+
-    (d.assumed?'暂按目标贡献率 20% 试算。':'')+
+    (d.marketCheck?d.marketCheck:'')+(d.assumed?'暂按目标贡献率 20% 试算。':'')+
     (d.testContribution!=null?'试算卖 '+compact(d.test)+' 元，每份'+(d.testContribution<0?'亏 ':'贡献 ')+compact(Math.abs(d.testContribution))+' 元。':'');
 }
 function optionAnalysis(d,f){
@@ -90,6 +90,7 @@ function decisionCard(result){
   return `<section class="advisor-card"><div class="row"><b>${esc(f.product)} ${esc(f.serving)}</b><span>${esc(d.basis)}</span></div>
     ${d.price?`<h2>${compact(d.price)} 元 <small>/ ${esc(d.unit)}</small></h2>`:d.cost===0?'<h3>成本为零，尚缺可核对的价格参照</h3>':'<h3>补一个成本就能继续</h3>'}
     ${ref?`<p>行情参照 ${compact(d.anchor)} 元。${esc(ref.relation||ref.label)}${ref.menuSize?' · '+ref.menuSize+' 毫升/杯':''}。${ref.needsConfirmation?'请核对本店规格和渠道。':''}</p>`:''}
+    ${d.marketCheck?`<p>${esc(d.marketCheck)}</p>`:''}
     ${d.cost!=null?`<p>每${esc(d.unit)}成本 ${compact(d.cost)} 元 · 保本价 ${compact(d.floor)} 元${d.price?' · 每'+esc(d.unit)+'贡献 '+compact(d.contribution)+' 元':''}。</p>
     <p>${f.fee===''?'手续费暂按 0%':`手续费率 ${compact(d.fee)}%`}。${d.assumed?(d.packAnchor!=null?'筛选候选价时暂按 20% 目标贡献率，可在下方修改。':'行情缺失或参照价未超过保本价，暂按 20% 目标贡献率试算，可在下方修改。'):f.margin!==''?'店主目标贡献率 '+compact(d.margin)+'%。':''}</p>`:'<p>成本待补，暂不能判断每份赚多少。</p>'}
     ${d.test!=null?`<p>试算售价 ${compact(d.test)} 元，${d.testContribution==null?'单份贡献待补成本':d.testContribution<0?'每份亏 '+compact(-d.testContribution)+' 元':'单份贡献 '+compact(d.testContribution)+' 元'}。</p>`:''}
@@ -98,12 +99,13 @@ function decisionCard(result){
     ${result.warning?`<p>${esc(result.warning)} ${/连接海纳|海纳尚未连接|密钥|权限/.test(result.warning)?'<a href="#price-api">打开比价接口</a>':''}</p>`:''}
     <details><summary>查看定价依据</summary>
     ${d.attempts?.length?`<h3>本次查价</h3>${d.attempts.map(a=>'<p>'+esc(a.query)+' · '+(a.error?'查询未完成':'返回 '+esc(a.total)+' 条')+'</p>').join('')}`:''}
-    ${d.count?`<p>本组 ${d.count} 个来源。按同类销售单位的价格排序，取中位一档，偶数时取较低一档。</p>`:''}
+    ${d.count && !d.marketCheck?`<p>本组 ${d.count} 个来源。按同类销售单位的价格排序，取中位一档，偶数时取较低一档。</p>`:''}
+    ${d.marketCheck && d.anchor?'<p>相同店家只计一次。至少两家且过半的可比店家落在同一价带，带内最高价至多比最低价高 25%。取带内中位数，偶数时取中间两价的平均。</p>':''}
     ${d.attempts && d.count===1?'<p>当前最接近的规格只有一个可用来源，试卖时还需核对其他门店。</p>':''}
     ${d.evidence.map(q=>`<p>${sourceHTML(q)} · ${esc(q.context)}${q.published?' · 发布于 '+esc(q.published):''} · 查询于 ${esc(new Date(q.observedAt).toLocaleDateString('zh-CN'))}</p>`).join('')}
-    ${otherQuoteEvidence(d.otherOffers)}
+    ${otherQuoteEvidence([...(d.heldOffers||[]),...(d.otherOffers||[])])}
     ${conditionalEvidence(d.conditionalOffers)}
-    ${d.cost!=null?`<p>成本目标价 = 单份变动成本 ÷（1 − 手续费率 − 目标贡献率），向上取整到分。${d.target!=null?'本次成本目标价 '+compact(d.target)+' 元。':''}${d.demand?.price?'本次由本店销量和时段贡献选价，成本目标价仅供对照。':d.packAnchor!=null?'普通同数量报价用于在满足目标的候选价中选档。':'有行情时取参照价与成本目标价中较高的一项。'}固定成本另计。</p>`:''}
+    ${d.cost!=null?`<p>成本目标价 = 单份变动成本 ÷（1 − 手续费率 − 目标贡献率），向上取整到分。${d.target!=null?'本次成本目标价 '+compact(d.target)+' 元。':''}${d.demand?.price?'本次由本店销量和时段贡献选价，成本目标价仅供对照。':d.packAnchor!=null?'普通同数量报价用于在满足目标的候选价中选档。':d.anchor?'本次取行情参照与成本目标价中较高的一项。':'本次试卖起点来自成本目标。'}固定成本另计。</p>`:''}
     </details>
     ${d.price?`<div class="hero-actions"><button type="button" class="primary" data-act="advisor-adopt" ${conversation.saved||advisorBusy?'disabled':''}>${conversation.saved?'已存入商品账本':'采用这个试卖价'}</button></div>`:''}</section>`;
 }
@@ -182,9 +184,9 @@ function resumePricing(p){
   conversation.facts=snapshot?{...snapshot.facts,cost:p.cost==null?'':cash(p.cost)}:{
     product:p?.name||articleDraft.product,serving:p?'':articleDraft.serving,cost:p?.cost==null?'':cash(p.cost)};
   if(snapshot && snapshot.decision.cost!==p.cost)delete conversation.facts.costParts;
-  conversation.messages.push({role:'assistant',text:snapshot?decisionText(snapshot.decision,snapshot.facts):
-    '我们可以继续核算 '+conversation.facts.product+'。'+(p?.cost==null?'每份变动成本合计多少元？':'已带入账本成本 '+compact(p.cost)+' 元。')});
   if(snapshot){conversation.result=Demand.apply(snapshot,p,p.cost);conversation.facts=conversation.result.facts;conversation.saved=conversation.result.decision.price===p.report.price && snapshot.decision.cost===p.cost;}
+  conversation.messages.push({role:'assistant',text:snapshot?decisionText(conversation.result.decision,conversation.facts):
+    '我们可以继续核算 '+conversation.facts.product+'。'+(p?.cost==null?'每份变动成本合计多少元？':'已带入账本成本 '+compact(p.cost)+' 元。')});
   advisorError='';chatDraft='';trialDraft=null;rememberConversation();go('home');
 }
 async function adoptAdvisor(el){
@@ -202,7 +204,7 @@ async function adoptAdvisor(el){
     await submitTrial(garment,{price:cash(d.price),units:'',referenceUnits:''},ref?.price===d.price?'adoptReference':'adoptCustom');
     conversation.sourceId=garment.id;conversation.saved=true;rememberConversation();go('garment-prices');return;
   }
-  const ref={product:name,price:d.price,unit:d.unit,method:d.basis,quote:q?.context||decisionText(d,f),source:d.demand?.price?'本店可比试卖时段':q?.source||(d.retail?.demo?'题设演示报价与成本':d.packAnchor!=null?'店主提供的同数量报价与成本':'本店成本试算'),
+  const ref={product:name,price:d.price,unit:d.unit,method:d.basis,quote:q?.context||decisionText(d,f),source:d.demand?.price?'本店可比试卖时段':q?.source||(d.marketCheck && d.anchor?'多店可比报价与本店成本':d.retail?.demo?'题设演示报价与成本':d.packAnchor!=null?'店主提供的同数量报价与成本':'本店成本试算'),
     url:q?.url||'',date:q?.observedAt||stamp(),area:q?.area||'',advisor:{facts:f,decision:d,competition:r.competition}};
   const product=db.products.find(p=>p.id===conversation.sourceId && !p.garment && (p.name===name||p.name===f.product));
   const saved=await saveReportPlan(name,d.price,d.cost,ref,product);
