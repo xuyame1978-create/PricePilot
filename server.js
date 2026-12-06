@@ -13,6 +13,7 @@ const comparison = require('./comparison-store')(directory);
 const modelService = require('./ai')(directory,comparison,()=>readState().data?.products||[]);
 const routes = {
   '/': 'web/index.html',
+  '/pricepilot.svg': 'web/pricepilot.svg',
   '/app.js': 'web/app.js',
   '/sheetjs.js':'web/sheetjs.js',
   '/workbook.js':'web/workbook.js',
@@ -33,6 +34,7 @@ const routes = {
   '/style.css': 'web/style.css',
 };
 const types = {
+  '.svg': 'image/svg+xml',
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',

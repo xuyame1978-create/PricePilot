@@ -217,23 +217,9 @@ header {
   font-weight: 750;
 }
 .tagmark {
-  position: relative;
-  width: 1.22em;
-  height: 0.82em;
-  border: 0.115em solid var(--accent);
-  border-radius: 0.15em 0.32em 0.32em 0.15em;
-  transform: rotate(-45deg);
-  margin-right: 6px;
-}
-.tagmark:after {
-  content: '';
-  position: absolute;
-  right: 9%;
-  top: 30%;
-  width: 0.16em;
-  height: 0.16em;
-  border-radius: 50%;
-  background: var(--accent);
+  width: 1.35em;
+  height: 1.35em;
+  flex: none;
 }
 nav {
   align-self: stretch;

@@ -7,7 +7,8 @@ RequestExecutionLevel user
 Name "PricePilot 价有据"
 OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\PricePilot-T032"
-Icon "${DESKTOP_BUILD}\PricePilot.ico"
+!define MUI_ICON "${DESKTOP_BUILD}\PricePilot.ico"
+!define MUI_UNICON "${DESKTOP_BUILD}\PricePilot.ico"
 SetCompressor /SOLID lzma
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "PricePilot 价有据"
@@ -69,6 +70,7 @@ FunctionEnd
   !insertmacro ${action} "" "${ROOT}" "package-quotes.js"
   !insertmacro ${action} "" "${ROOT}" "pack-pricing.js"
   !insertmacro ${action} "web" "${ROOT}\web" "index.html"
+  !insertmacro ${action} "web" "${ROOT}\web" "pricepilot.svg"
   !insertmacro ${action} "web" "${ROOT}\web" "style.css"
   !insertmacro ${action} "web" "${ROOT}\web" "app.js"
   !insertmacro ${action} "web" "${ROOT}\web" "garment.js"
@@ -77,6 +79,7 @@ FunctionEnd
   !insertmacro ${action} "web" "${ROOT}\web" "ai-ui.js"
   !insertmacro ${action} "web" "${ROOT}\web" "report-ui.js"
   !insertmacro ${action} "build\desktop" "${DESKTOP_BUILD}" "PricePilot.exe"
+  !insertmacro ${action} "build\desktop" "${DESKTOP_BUILD}" "PricePilot.ico"
   !insertmacro ${action} "build\desktop" "${DESKTOP_BUILD}" "Microsoft.Web.WebView2.Core.dll"
   !insertmacro ${action} "build\desktop" "${DESKTOP_BUILD}" "Microsoft.Web.WebView2.WinForms.dll"
   !insertmacro ${action} "build\desktop" "${DESKTOP_BUILD}" "WebView2Loader.dll"
@@ -112,8 +115,8 @@ Section "PricePilot"
     Abort
   ${EndIf}
   SetOutPath "$INSTDIR\build\desktop"
-  CreateShortcut "$DESKTOP\PricePilot 价有据.lnk" "$INSTDIR\build\desktop\PricePilot.exe"
-  CreateShortcut "$SMPROGRAMS\PricePilot 价有据.lnk" "$INSTDIR\build\desktop\PricePilot.exe"
+  CreateShortcut "$DESKTOP\PricePilot 价有据.lnk" "$INSTDIR\build\desktop\PricePilot.exe" "" "$INSTDIR\build\desktop\PricePilot.ico" 0
+  CreateShortcut "$SMPROGRAMS\PricePilot 价有据.lnk" "$INSTDIR\build\desktop\PricePilot.exe" "" "$INSTDIR\build\desktop\PricePilot.ico" 0
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "PricePilot 价有据"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"

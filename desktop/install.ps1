@@ -23,30 +23,8 @@ try {
     }
 } finally { $package.Dispose() }
 
-# A high-resolution price-tag icon for Explorer, the taskbar and the window.
-Add-Type -AssemblyName System.Drawing
-$bitmap = New-Object Drawing.Bitmap 256,256
-$graphics = [Drawing.Graphics]::FromImage($bitmap)
-$graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-$accent = New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(39,86,216))
-$graphics.FillEllipse($accent, 3, 3, 250, 250)
-$pen = New-Object Drawing.Pen ([Drawing.Color]::White),13
-$pen.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
-$points = [Drawing.Point[]]@([Drawing.Point]::new(53,144), [Drawing.Point]::new(138,59),
-    [Drawing.Point]::new(192,59), [Drawing.Point]::new(192,115), [Drawing.Point]::new(109,199))
-$graphics.DrawPolygon($pen, $points)
-$graphics.FillEllipse([Drawing.Brushes]::White, 159,79,14,14)
-$png = New-Object IO.MemoryStream
-$bitmap.Save($png, [Drawing.Imaging.ImageFormat]::Png)
 $iconFile = Join-Path $dest 'PricePilot.ico'
-$writer = New-Object IO.BinaryWriter ([IO.File]::Create($iconFile))
-try {
-    $writer.Write([UInt16]0); $writer.Write([UInt16]1); $writer.Write([UInt16]1)
-    $writer.Write([byte[]]@(0,0,0,0)); $writer.Write([UInt16]1); $writer.Write([UInt16]32)
-    $writer.Write([UInt32]$png.Length); $writer.Write([UInt32]22); $writer.Write($png.ToArray())
-} finally {
-    $writer.Dispose(); $png.Dispose(); $graphics.Dispose(); $accent.Dispose(); $pen.Dispose(); $bitmap.Dispose()
-}
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'PricePilot.ico') -Destination $iconFile -Force
 
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $program = Join-Path $dest 'PricePilot.exe'
@@ -59,7 +37,7 @@ $linkPath = Join-Path $desktopDir 'PricePilot 价有据.lnk'
 $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($linkPath)
 $shortcut.TargetPath = $program
 $shortcut.WorkingDirectory = $dest
-$shortcut.IconLocation = "$program,0"
+$shortcut.IconLocation = "$iconFile,0"
 $shortcut.Description = 'PricePilot 价有据 · 本机定价与试卖工作台'
 $shortcut.Save()
 Write-Output "已创建桌面快捷方式 $linkPath"

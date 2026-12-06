@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>PricePilot 价有据</title>
+  <defs>
+    <linearGradient id="paper" x1="30" y1="38" x2="91" y2="91" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4376FC"/>
+      <stop offset=".55" stop-color="#2756D8"/>
+      <stop offset="1" stop-color="#183DA9"/>
+    </linearGradient>
+    <linearGradient id="back" x1="55" y1="60" x2="93" y2="114" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#778FE5"/>
+      <stop offset="1" stop-color="#BCD2FF"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#back)" d="M72 22 Q76 20 81 23 L107 36 Q114 39 114 47 L111 106 Q111 115 102 116 L62 118 Q54 118 53 110 L44 52 Q43 47 47 43Z"/>
+  <path fill="none" stroke="#6C8BD0" stroke-width="2.5" stroke-linecap="round" d="M82 97 L101 96 M81 104 L94 103.4"/>
+  <path fill="#153899" d="M13 67 L62 17 Q66 13 72 13 L101 13 Q109 13 110 21 L113 50 Q114 57 109 62 L60 113 Q54 119 47 113 L13 82 Q6 75 13 67Z"/>
+  <path fill="url(#paper)" d="M12 64 L61 14 Q65 10 71 10 L100 10 Q108 10 109 18 L112 47 Q113 54 108 59 L59 110 Q53 116 46 110 L12 79 Q5 72 12 64Z"/>
+  <circle cx="92" cy="29" r="8" fill="#D6E5FF"/>
+  <circle cx="92" cy="29" r="5" fill="#183B95"/>
+  <path fill="#81E6CF" d="M26 62 L46 68 L46 86 Q44 87 42 84Z"/>
+  <path fill="#FFF" d="M46 68 L81 39 L52 82 Q49 86 46 86Z"/>
+</svg>

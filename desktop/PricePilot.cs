@@ -48,7 +48,9 @@ internal sealed class Workbench : Form
     public Workbench(EventWaitHandle activate)
     {
         Text = "PricePilot 价有据";
-        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        string executable = typeof(Workbench).Assembly.Location;
+        string iconFile = Path.Combine(Path.GetDirectoryName(executable), "PricePilot.ico");
+        Icon = File.Exists(iconFile) ? new Icon(iconFile) : Icon.ExtractAssociatedIcon(executable);
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Microsoft YaHei UI",10);
         AutoScaleDimensions = new SizeF(96,96);
@@ -168,10 +170,10 @@ internal sealed class Workbench : Form
         var uri = new Uri(args.Request.Uri);
         if (args.Request.Method != "GET" || uri.GetLeftPart(UriPartial.Authority) != Origin) return;
         string file = uri.AbsolutePath == "/" ? "index.html" : uri.AbsolutePath.Substring(1);
-        if (file != "index.html" && !System.Text.RegularExpressions.Regex.IsMatch(file,@"^[a-z-]+\.(js|css)$")) return;
+        if (file != "index.html" && file != "pricepilot.svg" && !System.Text.RegularExpressions.Regex.IsMatch(file,@"^[a-z-]+\.(js|css)$")) return;
         string path = Path.Combine(appRoot,"web",file);
         if (!File.Exists(path)) return;
-        string type = file.EndsWith(".js") ? "text/javascript" : file.EndsWith(".css") ? "text/css" : "text/html";
+        string type = file == "pricepilot.svg" ? "image/svg+xml" : file.EndsWith(".js") ? "text/javascript" : file.EndsWith(".css") ? "text/css" : "text/html";
         args.Response = view.CoreWebView2.Environment.CreateWebResourceResponse(new MemoryStream(File.ReadAllBytes(path)),200,"OK",
             "Content-Type: "+type+"; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff");
     }

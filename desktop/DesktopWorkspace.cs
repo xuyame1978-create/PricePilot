@@ -62,7 +62,7 @@ internal sealed class DesktopNavigation : TableLayoutPanel
         var brand = new Label { Text = "  PricePilot", ForeColor = WorkbenchColors.Ink, Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI",16,FontStyle.Bold), Margin = new Padding(3,0,0,0) };
         if (icon != null) {
-            brand.Image = new Bitmap(icon.ToBitmap(), new Size(25,25));
+            using (var badge = new Icon(icon, 24, 24)) brand.Image = badge.ToBitmap();
             brand.ImageAlign = ContentAlignment.MiddleLeft;
             brand.TextAlign = ContentAlignment.MiddleRight;
             brand.Padding = new Padding(0,0,8,0);

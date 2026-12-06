@@ -63,8 +63,8 @@ public final class WorkbenchActivity extends Activity {
                 Uri url = req.getUrl();
                 String file = url.getPath();
                 if ("GET".equals(req.getMethod()) && ORIGIN.equals(url.getScheme() + "://" + url.getEncodedAuthority()) &&
-                        file != null && file.matches("/(?:index[.]html|[a-z-]+[.](?:css|js))")) {
-                    String type = file.endsWith(".html") ? "text/html" : file.endsWith(".js") ? "application/javascript" : "text/css";
+                        file != null && file.matches("/(?:index[.]html|pricepilot[.]svg|[a-z-]+[.](?:css|js))")) {
+                    String type = file.equals("/pricepilot.svg") ? "image/svg+xml" : file.endsWith(".html") ? "text/html" : file.endsWith(".js") ? "application/javascript" : "text/css";
                     Map<String,String> headers = Collections.singletonMap("Content-Security-Policy",
                         "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'");
                     try {
